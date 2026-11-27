@@ -62,9 +62,17 @@ class SecurityController extends Controller
 
         $hasRecovery = ! empty($user['email']) || KeycloakDirectory::attribute($user, KeycloakDirectory::ATTR_WHATSAPP) !== null;
 
+        // Jumlah sesi hanya pelengkap ringkasan: bila daftar sesi gagal
+        // dimuat, ringkasan tetap tampil dengan jumlah null, bukan 0.
+        try {
+            $sessionCount = count($this->directory->sessions($sub));
+        } catch (\RuntimeException) {
+            $sessionCount = null;
+        }
+
         return response()->json([
             'data' => CredentialSummary::summarize($this->directory->credentials($sub), $hasRecovery, (bool) config('nawasara-asn-portal.keycloak.backup_codes', false))
-                + ['sessions' => count($this->directory->sessions($sub))],
+                + ['sessions' => $sessionCount],
         ]);
     }
 
@@ -131,7 +139,12 @@ class SecurityController extends Controller
     /** GET /account/sessions */
     public function sessions(Request $request, IpLocator $locator): JsonResponse
     {
-        $sessions = $this->directory->sessions($this->sub($request));
+        try {
+            $sessions = $this->directory->sessions($this->sub($request));
+        } catch (\RuntimeException) {
+            // Daftar kosong di sini akan terbaca "tidak ada perangkat lain".
+            return $this->unavailable();
+        }
 
         return response()->json([
             'data' => SessionPresenter::present(
@@ -158,11 +171,19 @@ class SecurityController extends Controller
     {
         $sub = $this->sub($request);
 
-        if (! SessionPresenter::owns($this->directory->sessions($sub), $id)) {
+        try {
+            $sessions = $this->directory->sessions($sub);
+        } catch (\RuntimeException) {
+            return $this->unavailable();
+        }
+
+        if (! SessionPresenter::owns($sessions, $id)) {
             return $this->notFound();
         }
 
-        if (! $this->directory->deleteSession($id)) {
+        $session = collect($sessions)->firstWhere('id', $id);
+
+        if (! $this->directory->endSession($session)) {
             return $this->unavailable();
         }
 
@@ -177,21 +198,45 @@ class SecurityController extends Controller
         $sub = $this->sub($request);
         $current = $this->sid($request);
         $revoked = 0;
+        $failed = 0;
 
-        foreach ($this->directory->sessions($sub) as $session) {
-            $id = $session['id'] ?? null;
-
-            if (is_string($id) && $id !== $current && $this->directory->deleteSession($id)) {
-                $revoked++;
-            }
+        try {
+            $sessions = $this->directory->sessions($sub);
+        } catch (\RuntimeException) {
+            // Tidak melapor "0 dikeluarkan" saat sebenarnya tidak tahu.
+            return $this->unavailable();
         }
 
-        $this->audit->record('other_sessions_revoked', $sub, ClientIp::from($request), ['count' => $revoked]);
-        $this->notifier->alert($this->email($sub), 'Anda keluar dari perangkat lain', [
-            "{$revoked} perangkat lain dikeluarkan dari akun Anda lewat Akun Kisara.",
-        ]);
+        foreach ($sessions as $session) {
+            $id = $session['id'] ?? null;
 
-        return response()->json(['data' => ['revoked' => $revoked]]);
+            // Sesi pemanggil sendiri dilewati. Aplikasi lain di peramban yang
+            // sama berbagi id sesi SSO itu, jadi ikut tetap masuk.
+            if (! is_string($id) || $id === $current) {
+                continue;
+            }
+
+            $this->directory->endSession($session) ? $revoked++ : $failed++;
+        }
+
+        $this->audit->record('other_sessions_revoked', $sub, ClientIp::from($request), ['count' => $revoked, 'failed' => $failed]);
+
+        if ($revoked > 0) {
+            $this->notifier->alert($this->email($sub), 'Anda keluar dari perangkat lain', [
+                "{$revoked} sesi lain dikeluarkan dari akun Anda lewat Akun Kisara.",
+            ]);
+        }
+
+        // Sebagian gagal: jangan laporkan selesai. Laptop yang hilang bisa
+        // justru yang gagal; pegawai perlu tahu untuk mencoba lagi.
+        if ($failed > 0) {
+            return response()->json(['error' => [
+                'code' => 'partially_revoked',
+                'message' => "{$revoked} sesi dikeluarkan, {$failed} belum berhasil. Silakan coba lagi.",
+            ], 'data' => ['revoked' => $revoked, 'failed' => $failed]], 503);
+        }
+
+        return response()->json(['data' => ['revoked' => $revoked, 'failed' => 0]]);
     }
 
     /** GET /account/activity */

@@ -70,6 +70,16 @@ return [
         // that are never accepted at sign-in are worse than none: people
         // would count on them when their phone is lost.
         'backup_codes' => (bool) env('ASN_PORTAL_BACKUP_CODES', false),
+
+        // Klien yang memakai token offline_access (sesi 30 hari). Sesi
+        // offline TIDAK muncul di daftar sesi biasa dan TIDAK ikut berakhir
+        // saat sesi online dihapus, jadi "Keluar dari semua perangkat lain"
+        // harus mencarinya per klien. Aplikasi baru yang memakai sesi 30 hari
+        // WAJIB ditambahkan di sini, atau laptop yang hilang tetap masuk.
+        'offline_session_clients' => array_values(array_filter(array_map('trim', explode(',', (string) env(
+            'ASN_PORTAL_OFFLINE_CLIENTS',
+            'asn-v2,asn-portal-production,kisara-mail,kisara-workspace-web,kisara-pdf',
+        ))))),
     ],
 
     // One-time codes (MFA reset, WhatsApp verification). See OtpChallenge.

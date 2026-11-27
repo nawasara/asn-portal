@@ -230,6 +230,31 @@ Batas per IP.
 
 ## Keputusan yang jangan dibatalkan
 
+### "Keluar dari semua perangkat lain" juga mengakhiri sesi 30 hari
+
+Sejak 27 November 2026 Akun Kisara, Portal ASN, Kisara Mail, Workspace, dan
+Kisara PDF memakai token `offline_access` (sesi 30 hari). Sesi offline **tidak
+muncul** di daftar sesi biasa Keycloak dan **tidak ikut berakhir** saat sesi
+online-nya dihapus. Karena itu daftar perangkat menggabungkan sesi online dan
+offline (`KeycloakDirectory::sessions`, per klien di
+`keycloak.offline_session_clients`), dan mengakhiri sesi menghapus kedua bagiannya.
+
+- **Aplikasi baru yang memakai sesi 30 hari wajib ditambahkan** ke
+  `ASN_PORTAL_OFFLINE_CLIENTS`. Kalau tidak, laptop yang hilang tetap masuk ke
+  aplikasi itu meski pegawai sudah menekan tombolnya.
+- **Gagal berarti gagal.** Bila Keycloak tidak menjawab, halaman menjawab 503,
+  bukan "0 perangkat". Sebuah sesi dihitung dikeluarkan hanya bila bagian online
+  DAN offline-nya terhapus (404 = sudah tidak ada). Sebagian gagal dilaporkan
+  "N sesi dikeluarkan, M belum berhasil".
+- **uuid klien di-cache sehari hanya bila semua ditemukan**; hasil sebagian 10
+  menit, kegagalan tidak di-cache. Klien yang dibuat ulang (uuid baru, 404) dicari
+  ulang otomatis.
+- Aplikasi lain di peramban yang **sama** berbagi id sesi SSO dengan Akun Kisara,
+  jadi ikut tetap masuk. Yang dikeluarkan adalah sesi lain, bukan perangkat lain;
+  satu perangkat dapat memegang beberapa sesi.
+- Aplikasi yang dikeluarkan masih dapat bekerja sampai access token-nya habis
+  (sekitar 5 menit), kecuali ia menangani backchannel logout.
+
 **Menu 9 titik memakai katalog yang sama dengan kolom sendiri, bukan tabel kedua dan bukan memangkas katalog** (ADR 0006 di `docs/plan/kisara-workspace`). Katalog adalah daftar aplikasi SSO yang ditampilkan Portal ASN; memangkasnya agar cocok dengan menu akan mengosongkan Portal ASN, dan tabel kedua berarti dua katalog untuk hal yang sama. Maka `launcher_section`/`launcher_sort`/`launcher_audience`/`launcher_label`/`launcher_icon` terpisah dari `sort_order`, dan `show_in_portal` (bawaan `true`, sehingga semua baris lama tetap di tempatnya) membuat Docs atau Drive bisa ada di menu tanpa muncul sebagai kartu di Portal ASN. `LauncherSeeder` sengaja tidak dijalankan migrasi: memasang paket tidak mengubah apa pun sampai seseorang memutuskan menyalakan menu, dan baris yang sudah ada (slug sama, atau URL sama) hanya diisi kolom menunya, sekali, tanpa menimpa suntingan admin.
 
 **Item berakses ditentukan `KisaraAccess`, dan tertutup bila ragu.** Aturan yang sama dipakai pintu setiap layanan (API akses Kisara Mail, API akses dan grup Keycloak `workspace-pilot` milik Workspace), jadi menu tidak pernah menawarkan Docs kepada orang yang pintunya lalu menolak; kill switch pun menyembunyikannya. Bila pemeriksaan melempar galat, item itu disembunyikan. Ikon Docs yang hilang hanya kurang nyaman; ikon yang membawa setiap ASN ke halaman "sedang uji coba" adalah bug yang terlihat. Nilai `launcher_audience` yang tak dikenal juga tidak ditampilkan.

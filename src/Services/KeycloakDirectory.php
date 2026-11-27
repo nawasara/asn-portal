@@ -3,6 +3,7 @@
 namespace Nawasara\AsnPortal\Services;
 
 use Nawasara\AsnPortal\Models\PortalApp;
+use Nawasara\AsnPortal\Support\SessionPresenter;
 use Nawasara\Keycloak\Services\KeycloakClient;
 
 /**
@@ -83,10 +84,105 @@ class KeycloakDirectory
         return true;
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * Semua sesi milik pengguna: online DAN offline (sesi 30 hari).
+     *
+     * Sesi offline yang sesi online-nya sudah berakhir (lewat SSO idle 30
+     * menit) tidak terlihat di daftar biasa, padahal tokennya masih berlaku
+     * sampai 30 hari. Tanpa ini, "Keluar dari semua perangkat lain" melewatkan
+     * laptop yang hilang. Lihat docs/plan/sesi-30-hari.md (S-06).
+     *
+     * ⚠️ MELEMPAR bila Keycloak tidak menjawab, alih-alih memulangkan daftar
+     * yang kurang. Daftar yang diam-diam tidak lengkap membuat pegawai diberi
+     * tahu "perangkat lain sudah dikeluarkan" padahal belum.
+     *
+     * @return list<array<string, mixed>>
+     *
+     * @throws \RuntimeException
+     */
     public function sessions(string $sub): array
     {
-        return $this->client()->getUserSessions($sub);
+        $online = $this->client()->getUserSessionsOrFail($sub);
+        $offline = [];
+        $uuids = $this->offlineClientUuids();
+
+        foreach ($uuids as $clientId => $uuid) {
+            try {
+                $list = $this->client()->getUserOfflineSessions($sub, $uuid);
+            } catch (\RuntimeException $e) {
+                if ($e->getCode() !== 404) {
+                    throw $e;
+                }
+
+                // Uuid lama: kliennya dibuat ulang. Cari ulang sekali; bila
+                // kliennya memang sudah tidak ada, tidak ada sesi yang hilang.
+                $this->forgetOfflineClientUuids();
+                $fresh = $this->client()->findClientUuid($clientId);
+                if ($fresh === null) {
+                    \Illuminate\Support\Facades\Log::warning('asn-portal: offline session client no longer exists', ['client_id' => $clientId]);
+
+                    continue;
+                }
+                $list = $this->client()->getUserOfflineSessions($sub, $fresh);
+            }
+
+            foreach ($list as $session) {
+                $offline[] = $session;
+            }
+        }
+
+        return SessionPresenter::withOffline($online, $offline);
+    }
+
+    /**
+     * clientId => uuid klien-klien bersesi 30 hari.
+     *
+     * Di-cache sehari HANYA bila semua clientId ditemukan; hasil sebagian
+     * (klien belum dibuat) di-cache 10 menit. Kegagalan Keycloak melempar dan
+     * tidak di-cache sama sekali, supaya satu gangguan sesaat tidak membuat
+     * sebuah aplikasi terlewat seharian.
+     *
+     * @return array<string, string>
+     *
+     * @throws \RuntimeException
+     */
+    protected function offlineClientUuids(): array
+    {
+        $key = $this->offlineClientCacheKey();
+        $cached = \Illuminate\Support\Facades\Cache::get($key);
+        if (is_array($cached)) {
+            return $cached;
+        }
+
+        $clientIds = array_values(array_filter((array) config('nawasara-asn-portal.keycloak.offline_session_clients', []), 'is_string'));
+        $resolved = [];
+
+        foreach ($clientIds as $clientId) {
+            $uuid = $this->client()->findClientUuid($clientId);
+            if ($uuid === null) {
+                \Illuminate\Support\Facades\Log::warning('asn-portal: offline session client not found in realm', ['client_id' => $clientId]);
+
+                continue;
+            }
+            $resolved[$clientId] = $uuid;
+        }
+
+        $ttl = count($resolved) === count($clientIds) ? now()->addDay() : now()->addMinutes(10);
+        \Illuminate\Support\Facades\Cache::put($key, $resolved, $ttl);
+
+        return $resolved;
+    }
+
+    protected function forgetOfflineClientUuids(): void
+    {
+        \Illuminate\Support\Facades\Cache::forget($this->offlineClientCacheKey());
+    }
+
+    protected function offlineClientCacheKey(): string
+    {
+        $clientIds = (array) config('nawasara-asn-portal.keycloak.offline_session_clients', []);
+
+        return 'asn-portal:offline-client-uuids:'.md5(implode(',', $clientIds));
     }
 
     /**
@@ -122,9 +218,39 @@ class KeycloakDirectory
         return array_values(array_filter((array) $response->json(), 'is_array'));
     }
 
-    public function deleteSession(string $sessionId): bool
+    /**
+     * Akhiri satu sesi di setiap tempat ia tercatat (online, offline, atau
+     * keduanya, menurut penanda `_stores` dari SessionPresenter::withOffline).
+     *
+     * Berhasil HANYA bila semua bagiannya hilang: 2xx, atau 404 (sudah tidak
+     * ada). Bila sesi online terhapus tetapi sesi offline gagal, tokennya masih
+     * berlaku 30 hari, jadi itu GAGAL, bukan "dikeluarkan".
+     *
+     * @param  array<string, mixed>  $session  satu baris dari sessions()
+     */
+    public function endSession(array $session): bool
     {
-        return $this->client()->deleteSession($sessionId);
+        $id = $session['id'] ?? null;
+        if (! is_string($id) || $id === '') {
+            return false;
+        }
+
+        $stores = (array) ($session['_stores'] ?? ['online' => true, 'offline' => true]);
+
+        foreach (['online' => false, 'offline' => true] as $store => $offline) {
+            if (empty($stores[$store])) {
+                continue;
+            }
+
+            $status = $this->client()->deleteSessionStatus($id, $offline);
+            if (! (($status >= 200 && $status < 300) || $status === 404)) {
+                \Illuminate\Support\Facades\Log::warning('asn-portal: session not ended', ['store' => $store, 'status' => $status]);
+
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** @return list<array<string, mixed>> */

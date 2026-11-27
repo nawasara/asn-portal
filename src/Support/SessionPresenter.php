@@ -66,6 +66,48 @@ final class SessionPresenter
         return $out;
     }
 
+    /**
+     * Gabungkan sesi online dengan sesi offline (token 30 hari).
+     *
+     * Satu sesi SSO bisa ada di keduanya dengan id yang SAMA: online selama
+     * masih dipakai di peramban, offline selama aplikasi bersesi 30 hari
+     * memegang tokennya. Yang muncul di kedua daftar ditampilkan sekali,
+     * dengan aplikasi dari keduanya. Yang hanya offline (sesi online-nya sudah
+     * lewat SSO idle) tetap ditampilkan: itulah perangkat yang masih masuk.
+     *
+     * @param  list<array<string, mixed>>  $online
+     * @param  list<array<string, mixed>>  $offline
+     * @return list<array<string, mixed>>
+     */
+    public static function withOffline(array $online, array $offline): array
+    {
+        $byId = [];
+
+        foreach (['online' => $online, 'offline' => $offline] as $store => $list) {
+            foreach ($list as $session) {
+                $id = $session['id'] ?? null;
+                if (! is_string($id)) {
+                    continue;
+                }
+
+                if (! isset($byId[$id])) {
+                    $byId[$id] = $session;
+                    $byId[$id]['clients'] = (array) ($session['clients'] ?? []);
+                    $byId[$id]['_stores'] = ['online' => false, 'offline' => false];
+                } else {
+                    $byId[$id]['clients'] += (array) ($session['clients'] ?? []);
+                    $byId[$id]['lastAccess'] = max((int) ($byId[$id]['lastAccess'] ?? 0), (int) ($session['lastAccess'] ?? 0));
+                }
+
+                // Di mana sesi ini tercatat, supaya endSession() mengakhiri
+                // tepat bagian yang ada dan menilai keberhasilannya utuh.
+                $byId[$id]['_stores'][$store] = true;
+            }
+        }
+
+        return array_values($byId);
+    }
+
     /** @param  list<array<string, mixed>>  $sessions */
     public static function owns(array $sessions, string $sessionId): bool
     {

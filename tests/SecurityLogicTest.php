@@ -96,6 +96,58 @@ class SecurityLogicTest extends TestCase
         $this->assertNull($out[0]['browser'], 'no device list: fields stay empty, not guessed');
     }
 
+    /**
+     * S-06: sesi offline (token 30 hari) yang sesi online-nya sudah lewat SSO
+     * idle tetap terdaftar. Tanpa ini "Keluar dari semua perangkat lain"
+     * melewatkan laptop yang hilang.
+     */
+    public function test_offline_only_sessions_are_listed(): void
+    {
+        $online = [['id' => 's1', 'clients' => ['u1' => 'asn-v2'], 'lastAccess' => 100]];
+        $offline = [['id' => 's2', 'clients' => ['u2' => 'kisara-mail'], 'lastAccess' => 50]];
+
+        $merged = SessionPresenter::withOffline($online, $offline);
+
+        $this->assertSame(['s1', 's2'], array_column($merged, 'id'));
+        $this->assertTrue(SessionPresenter::owns($merged, 's2'), 'offline session can be revoked by its owner');
+    }
+
+    /** Satu sesi SSO di kedua daftar tampil sekali, dengan aplikasi dari keduanya. */
+    public function test_session_in_both_lists_is_shown_once(): void
+    {
+        $online = [['id' => 's1', 'clients' => ['u1' => 'asn-v2'], 'lastAccess' => 100]];
+        $offline = [['id' => 's1', 'clients' => ['u2' => 'kisara-mail'], 'lastAccess' => 200]];
+
+        $merged = SessionPresenter::withOffline($online, $offline);
+
+        $this->assertCount(1, $merged);
+        $this->assertSame(['u1' => 'asn-v2', 'u2' => 'kisara-mail'], $merged[0]['clients']);
+        $this->assertSame(200, $merged[0]['lastAccess'], 'last activity is the latest of the two');
+        $this->assertSame(['online' => true, 'offline' => true], $merged[0]['_stores'], 'both halves must be ended');
+    }
+
+    /** Sesi yang hanya offline ditandai begitu, supaya hanya bagian itu yang dihapus. */
+    public function test_offline_only_session_is_marked_offline(): void
+    {
+        $merged = SessionPresenter::withOffline([], [['id' => 's9', 'clients' => ['u' => 'kisara-mail']]]);
+
+        $this->assertSame(['online' => false, 'offline' => true], $merged[0]['_stores']);
+    }
+
+    /** Penanda internal tidak ikut keluar ke halaman. */
+    public function test_store_flags_never_leave(): void
+    {
+        $merged = SessionPresenter::withOffline([['id' => 's1', 'clients' => []]], []);
+
+        $this->assertArrayNotHasKey('_stores', SessionPresenter::present($merged, [], null)[0]);
+    }
+
+    /** Sesi tanpa id diabaikan, sama seperti di present(). */
+    public function test_offline_merge_skips_sessions_without_id(): void
+    {
+        $this->assertSame([], SessionPresenter::withOffline([['clients' => []]], [['id' => null]]));
+    }
+
     /** Browser and OS come from the account API's device list, matched by session id. */
     public function test_sessions_take_browser_and_os_from_devices(): void
     {
