@@ -226,9 +226,7 @@ class AsnPortalServiceProvider extends ServiceProvider
                 ->by(is_string($sub) && $sub !== '' ? 'asn-portal:'.$sub : 'asn-portal-ip:'.$request->ip());
         });
 
-        // Kisara Mail checks mailbox ownership on behalf of the user and
-        // caches it for 60 s, so a normal session stays far below this.
-        // One caller (the Kisara Mail watcher, once a minute); generous but bounded.
+        // Kisara mobile app: per employee (sub), like the account routes.
         RateLimiter::for('nawasara-kisara-app', function (Request $request) {
             $sub = $request->attributes->get('staff_sub');
 
@@ -236,6 +234,9 @@ class AsnPortalServiceProvider extends ServiceProvider
                 ->by(is_string($sub) && $sub !== '' ? 'kisara-app:'.$sub : 'kisara-app-ip:'.$request->ip());
         });
 
+        // Kisara Mail checks mailbox ownership on behalf of the user and
+        // caches it for 60 s, so a normal session stays far below this.
+        // One caller (the Kisara Mail watcher, once a minute); generous but bounded.
         RateLimiter::for('nawasara-asn-portal-mail-service', fn (Request $request) => Limit::perMinute(30)->by('asn-portal-mail-service:'.$request->ip()));
 
         RateLimiter::for('nawasara-asn-portal-mail', function (Request $request) {
