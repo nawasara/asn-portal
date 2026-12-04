@@ -56,6 +56,9 @@ ASN_PORTAL_KC_CLIENT=asn-portal
 NAWASARA_STAFF_KC_CLIENTS=nawasara-panel,asn-portal,kisara-mail
 # client Kisara Mail (patra.ponorogo.go.id); kosong = rute /mail/* menolak semua
 ASN_PORTAL_MAIL_KC_CLIENT=kisara-mail
+# client aplikasi Kisara Mobile; kosong = rute /kisara-app/* menolak semua (juga daftarkan di NAWASARA_STAFF_KC_CLIENTS)
+KISARA_APP_KC_CLIENT=kisara-android
+KISARA_APP_RATE_PER_MINUTE=120    # per sub, bawaan 120
 
 # opsional, bawaannya sudah benar untuk produksi
 ASN_PORTAL_KC_REALM=              # kosong = client Keycloak bawaan (Vault `keycloak`)
@@ -139,6 +142,14 @@ Middleware: `api.staff.identity` → `api.client:<ASN_PORTAL_MAIL_KC_CLIENT>` �
 | POST | `/mail/mailboxes/{address}/opened` | 204; mencatat `mailbox_opened` (channel `kisara-mail`). 503 `audit_unavailable` bila jejak gagal ditulis — Kisara Mail lalu menolak membuka mailbox bersama |
 | POST | `/mail/mailboxes/{address}/pgp-events` | `{type, fingerprint?, target_sub?}` → 204; mencatat `mailbox_pgp_event` (tipe dari daftar-izin `PgpEvent::TYPES`, 422 bila lain). Aturan sama dengan `opened`: 503 `audit_unavailable` → Kisara Mail menolak aksi kunci untuk mailbox bersama |
 | POST | `/mail/mailboxes/{address}/webmail` | `{url, expires_in}` — jalan keluar ke Roundcube (FR-24); **kode yang sama** dengan tombol webmail Akun Kisara (`MailboxController::webmail`), jadi aturan dan jejak `webmail_opened`-nya identik |
+
+### Aplikasi Kisara Mobile (butuh login)
+
+Middleware: `api.staff.identity` → `api.client:<KISARA_APP_KC_CLIENT>` → batas per `sub` (`KISARA_APP_RATE_PER_MINUTE`). Prefiks `/api/v1/kisara-app`.
+
+| Metode | Path | Isi |
+|---|---|---|
+| GET | `/me` | `{name, nip, opd}` untuk ASN aktif. 403 `not_eligible` bila bukan ASN (username bukan NIP 18 digit) atau akun Keycloak nonaktif; 403 `client_not_allowed` bila `azp` bukan klien aplikasi. `opd` memakai snapshot SIMAS Registry bila paket Registry terpasang, selain itu `null` |
 
 ### Kisara Mail antarserver (token `nws_`)
 

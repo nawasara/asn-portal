@@ -25,6 +25,17 @@ return [
     'mail_rate_limit_per_minute' => (int) env('ASN_PORTAL_MAIL_RATE_PER_MINUTE', 120),
 
     /*
+    | Kisara mobile app (Keycloak client `kisara-android`). Routes
+    | /kisara-app/* accept ONLY tokens whose `azp` is this client; empty =
+    | every request is rejected. Must also be listed in
+    | NAWASARA_STAFF_KC_CLIENTS.
+    */
+    'kisara_app' => [
+        'client_id' => env('KISARA_APP_KC_CLIENT', ''),
+        'rate_limit_per_minute' => (int) env('KISARA_APP_RATE_PER_MINUTE', 120),
+    ],
+
+    /*
     | Kisara Mail health (its NFR-07): Nawasara reads Kisara Mail's failure
     | counters every 5 minutes and alerts on Telegram above the ratio.
     | Empty URL = off (every environment except production).

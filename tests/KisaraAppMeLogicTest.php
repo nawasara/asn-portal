@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Nawasara\AsnPortal\Tests;
+
+use Nawasara\AsnPortal\Support\KisaraAppIdentity;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Who the Kisara mobile app is told it is, and whether it may continue.
+ */
+class KisaraAppMeLogicTest extends TestCase
+{
+    private const NIP = '199001012015011001';
+
+    public function test_active_asn_with_nip_username_is_eligible(): void
+    {
+        $this->assertSame(['eligible' => true, 'reason' => null], KisaraAppIdentity::eligibility(['preferred_username' => self::NIP], true));
+    }
+
+    public function test_account_missing_from_the_snapshot_is_not_treated_as_disabled(): void
+    {
+        $this->assertTrue(KisaraAppIdentity::eligibility(['preferred_username' => self::NIP], null)['eligible']);
+    }
+
+    public function test_disabled_account_is_not_eligible(): void
+    {
+        $this->assertSame(
+            ['eligible' => false, 'reason' => KisaraAppIdentity::ACCOUNT_DISABLED],
+            KisaraAppIdentity::eligibility(['preferred_username' => self::NIP], false),
+        );
+    }
+
+    public function test_username_that_is_not_a_nip_is_not_an_asn(): void
+    {
+        foreach ([null, '', 'admin', '12345', self::NIP.'0', 'x'.self::NIP, 123, []] as $bad) {
+            $this->assertSame(
+                ['eligible' => false, 'reason' => KisaraAppIdentity::NOT_ASN],
+                KisaraAppIdentity::eligibility(['preferred_username' => $bad], true),
+                var_export($bad, true),
+            );
+        }
+        $this->assertFalse(KisaraAppIdentity::eligibility([], true)['eligible']);
+    }
+
+    public function test_present_returns_only_name_nip_and_opd(): void
+    {
+        $claims = ['preferred_username' => self::NIP, 'name' => 'Budi Contoh', 'email' => 'x@example.test', 'sub' => 's-1', 'roles' => ['admin']];
+
+        $this->assertSame(
+            ['name' => 'Budi Contoh', 'nip' => self::NIP, 'opd' => 'Dinas Contoh'],
+            KisaraAppIdentity::present($claims, 'Dinas Contoh'),
+        );
+    }
+
+    public function test_present_without_name_or_opd_gives_nulls_not_other_claims(): void
+    {
+        $this->assertSame(
+            ['name' => null, 'nip' => self::NIP, 'opd' => null],
+            KisaraAppIdentity::present(['preferred_username' => self::NIP, 'email' => 'x@example.test'], null),
+        );
+        $this->assertNull(KisaraAppIdentity::present(['preferred_username' => self::NIP, 'name' => ''], '')['name']);
+        $this->assertNull(KisaraAppIdentity::present(['preferred_username' => self::NIP], '')['opd']);
+    }
+}
