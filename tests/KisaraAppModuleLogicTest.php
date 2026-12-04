@@ -14,36 +14,36 @@ class KisaraAppModuleLogicTest extends TestCase
 {
     public function test_module_key_strips_the_prefix_and_ignores_other_apps(): void
     {
-        $this->assertSame('presensi', ModuleAccess::moduleKey('kisara-app-presensi'));
-        $this->assertSame('uji-coba', ModuleAccess::moduleKey('kisara-app-uji-coba'));
+        $this->assertSame('attendance', ModuleAccess::moduleKey('kisara-app-attendance'));
+        $this->assertSame('pilot', ModuleAccess::moduleKey('kisara-app-pilot'));
         $this->assertNull(ModuleAccess::moduleKey('mail'));
         $this->assertNull(ModuleAccess::moduleKey('kisara-app-'));
-        $this->assertSame(['kisara-app-presensi'], ModuleAccess::moduleApps(['workspace', 'kisara-app-presensi', 'mail']));
+        $this->assertSame(['kisara-app-attendance'], ModuleAccess::moduleApps(['workspace', 'kisara-app-attendance', 'mail']));
     }
 
     public function test_open_to_all_and_participant_are_enabled_with_their_stage(): void
     {
         $out = ModuleAccess::present([
-            'kisara-app-presensi' => ['allowed' => true, 'stage' => 3],
-            'kisara-app-uji-coba' => ['allowed' => true, 'stage' => 1],
+            'kisara-app-attendance' => ['allowed' => true, 'stage' => 3],
+            'kisara-app-pilot' => ['allowed' => true, 'stage' => 1],
         ]);
 
         $this->assertSame([
-            ['key' => 'presensi', 'enabled' => true, 'stage' => 3],
-            ['key' => 'uji-coba', 'enabled' => true, 'stage' => 1],
+            ['key' => 'attendance', 'enabled' => true, 'stage' => 3],
+            ['key' => 'pilot', 'enabled' => true, 'stage' => 1],
         ], $out);
     }
 
     public function test_kill_switch_and_every_denial_are_disabled_without_stage(): void
     {
         $out = ModuleAccess::present([
-            'kisara-app-presensi' => ['allowed' => false, 'reason' => 'kill_switch', 'stage' => null],
-            'kisara-app-uji-coba' => ['allowed' => false, 'reason' => 'not_participant', 'stage' => 2],
+            'kisara-app-attendance' => ['allowed' => false, 'reason' => 'kill_switch', 'stage' => null],
+            'kisara-app-pilot' => ['allowed' => false, 'reason' => 'not_participant', 'stage' => 2],
         ]);
 
         $this->assertSame([
-            ['key' => 'presensi', 'enabled' => false, 'stage' => null],
-            ['key' => 'uji-coba', 'enabled' => false, 'stage' => null],
+            ['key' => 'attendance', 'enabled' => false, 'stage' => null],
+            ['key' => 'pilot', 'enabled' => false, 'stage' => null],
         ], $out);
     }
 

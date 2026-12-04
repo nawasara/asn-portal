@@ -154,7 +154,7 @@ Middleware: `api.staff.identity` → `api.client:<KISARA_APP_KC_CLIENT>` → bat
 
 | Metode | Path | Isi |
 |---|---|---|
-| GET | `/me` | `{name, nip, opd, avatar_initials, is_pic, modules:[{key,enabled,stage}], min_version_code, recommended_version_code}` untuk ASN aktif. `modules` dari Akses Layanan Kisara: app `kisara-app-presensi` dan `kisara-app-uji-coba` muncul sebagai `presensi` dan `uji-coba` (`enabled` mengikuti `KisaraAccess::allows`: kill switch mematikan semua, `open_to_all` membuka semua, selain itu baris per NIP). `is_pic` true bila ASN PIC satu aset aktif di Registry (tanpa Registry: false). 403 `not_eligible` bila bukan ASN (username bukan NIP 18 digit) atau akun Keycloak nonaktif; 403 `client_not_allowed` bila `azp` bukan klien aplikasi. `opd` memakai snapshot SIMAS Registry bila paket Registry terpasang, selain itu `null` |
+| GET | `/me` | `{name, nip, opd, avatar_initials, is_pic, modules:[{key,enabled,stage}], min_version_code, recommended_version_code}` untuk ASN aktif. `modules` dari Akses Layanan Kisara: app `kisara-app-attendance` dan `kisara-app-pilot` muncul sebagai `attendance` dan `pilot` di `modules[].key` (`enabled` mengikuti `KisaraAccess::allows`: kill switch mematikan semua, `open_to_all` membuka semua, selain itu baris per NIP). `is_pic` true bila ASN PIC satu aset aktif di Registry (tanpa Registry: false). 403 `not_eligible` bila bukan ASN (username bukan NIP 18 digit) atau akun Keycloak nonaktif; 403 `client_not_allowed` bila `azp` bukan klien aplikasi. `opd` memakai snapshot SIMAS Registry bila paket Registry terpasang, selain itu `null` |
 
 ### Aplikasi Kisara Mobile tanpa login
 

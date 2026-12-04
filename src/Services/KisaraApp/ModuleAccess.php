@@ -8,10 +8,10 @@ use Nawasara\AsnPortal\Services\KisaraAccess;
  * Which Kisara mobile modules are open for one ASN (FR-18).
  *
  * A module is an entry of config `access.apps` whose key starts with
- * `kisara-app-` (e.g. `kisara-app-presensi`), so the admin manages it on the
+ * `kisara-app-` (e.g. `kisara-app-attendance`), so the admin manages it on the
  * same page "Akses Layanan Kisara" as every other app. The decision itself
  * is KisaraAccess::allows(): kill switch, open to all, per-NIP row. The
- * app sees the key without the prefix (`presensi`).
+ * app sees the key without the prefix (`attendance`).
  */
 class ModuleAccess
 {
@@ -59,7 +59,7 @@ class ModuleAccess
         return $modules;
     }
 
-    /** `kisara-app-presensi` => `presensi`; any other app key => null. */
+    /** `kisara-app-attendance` => `attendance`; any other app key => null. */
     public static function moduleKey(string $app): ?string
     {
         if (! str_starts_with($app, self::APP_PREFIX)) {
