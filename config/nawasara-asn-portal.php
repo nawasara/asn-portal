@@ -41,7 +41,7 @@ return [
         // Read by /me and GET /kisara-app/public/config.
         'min_version_code' => (int) env('KISARA_APP_MIN_VERSION_CODE', 0),
         'recommended_version_code' => (int) env('KISARA_APP_RECOMMENDED_VERSION_CODE', 0),
-        'support_url' => env('KISARA_APP_SUPPORT_URL', ''),
+        'support_url' => env('KISARA_APP_SUPPORT_URL', 'https://rakaca.ponorogo.go.id'),
         // Per-IP limit for GET /kisara-app/public/config (no token).
         'public_rate_limit_per_minute' => (int) env('KISARA_APP_PUBLIC_RATE_PER_MINUTE', 60),
         // Inbox entries older than this are hidden and deleted by the daily prune.

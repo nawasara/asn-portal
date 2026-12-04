@@ -21,6 +21,9 @@ Route::post('/devices', [DeviceController::class, 'store'])->name('devices.store
 Route::delete('/devices', [DeviceController::class, 'destroy'])->name('devices.destroy');
 
 Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+Route::post('/notifications/test', [NotificationController::class, 'test'])
+    ->middleware('throttle:nawasara-kisara-app-test-notification')
+    ->name('notifications.test');
 Route::patch('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
 Route::patch('/notifications/{id}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
 

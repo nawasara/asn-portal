@@ -63,7 +63,7 @@ KISARA_APP_RATE_PER_MINUTE=120    # per sub, bawaan 120
 KISARA_APP_MIN_VERSION_CODE=0          # versi minimum (version code Android); 0 = tanpa batas
 KISARA_APP_NOTIFICATION_RETENTION_DAYS=30  # lama kabar disimpan (hari); penjadwal harian 03:50 WIB menghapus yang lebih lama, per 1000 baris
 KISARA_APP_RECOMMENDED_VERSION_CODE=0  # versi yang disarankan; 0 = tanpa kartu pembaruan
-KISARA_APP_SUPPORT_URL=                # tautan bantuan untuk layar versi/galat
+KISARA_APP_SUPPORT_URL=https://rakaca.ponorogo.go.id   # tautan bantuan untuk layar versi/galat (bawaan)
 KISARA_APP_PUBLIC_RATE_PER_MINUTE=60   # per IP untuk /kisara-app/public/config
 
 # opsional, bawaannya sudah benar untuk produksi
@@ -161,8 +161,13 @@ Middleware: `api.staff.identity` → `api.client:<KISARA_APP_KC_CLIENT>` → bat
 | GET | `/notifications?page=` | Kotak kabar, 20 per halaman, terbaru dulu: `{data:[{id (UUID),type,title,body,data,read_at,created_at}], meta:{unread (seluruh kotak),current_page,last_page,per_page,total,retention_days}}`. Selalu terisi apa pun sakelar push |
 | PATCH | `/notifications/{id}/read` | Menandai dibaca, `read_at` tetap yang pertama bila diulang. 404 `not_found` bila bukan milik `sub` ini |
 | PATCH | `/notifications/read-all` | `{data:{updated,unread:0}}` |
+| POST | `/notifications/test` | Satu kabar uji ke HP milik pemanggil saja (kotak terisi, push ke semua HP aktif). 202 `{data:{id}}`. Maks 3 per jam per `sub`, ke-4 dibalas 429 (limiter `nawasara-kisara-app-test-notification`) |
 | GET | `/notification-preferences` | `{data:{preferences:[{key,group,label,description,enabled,locked}]}}`. Kunci: `security.new_login`, `security.credential_changed` (`locked`), `mail.new:<alamat>` (satu per mailbox milik ASN), `vpn.expiring`, `pic.alert`, `announcement`. Daftar topik hanya di `NotificationTopics` |
 | PATCH | `/notification-preferences` | `{"<key>": true/false}` mengubah hanya kunci yang dikirim, jawaban sama dengan GET. 422 `unknown_topic` (termasuk `mail.new:` mailbox orang lain), `topic_locked`, `invalid_value`; 403 `not_eligible` |
+
+#### Pengirim kabar (`KisaraAppNotifier`)
+
+`send(sub, topic, title, body, data)` selalu menulis kotak, lalu mengirim FCM ke tiap HP aktif (`revoked_at` kosong, maks 10) bila sakelar jenis itu menyala (tanpa baris tersimpan, bawaan jenis berlaku). `sendData(sub, type, data)` mengirim pesan data tanpa tampilan dan tanpa baris kotak. Tidak pernah melempar galat ke pemanggil. Muatan push: `notification` hanya judul dan isi, `data` hanya `{type, id}` (teks), `android.notification.channel_id` dari `NotificationTopics::channelFor` (`security`, `email`, `services`, `announcements`). FCM lewat `FcmChannel` nawasara-notification (Vault grup `fcm`) di balik antarmuka `PushSender`; ganti pengikatan di container untuk memakai project Firebase lain. Belum dikonfigurasi: kotak tetap terisi, push dilewati, satu peringatan `kisara_app.push.skipped` per kumpulan. Token `UNREGISTERED` menghapus baris perangkat. Log per kumpulan: `kisara_app.push.started` dan `kisara_app.push.completed` (count, sent, failed per alasan, duration_ms), tanpa token dan tanpa isi pesan.
 
 ### Aplikasi Kisara Mobile tanpa login
 
