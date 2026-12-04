@@ -50,7 +50,8 @@ php artisan db:seed --class="Nawasara\AsnPortal\Database\Seeders\LauncherSeeder"
 `.env`:
 
 ```
-# client OIDC portal di realm asn-productions
+# client OIDC portal di realm asn-productions; boleh daftar dipisah koma
+# (mis. asn-portal-production,kisara-android agar aplikasi Kisara memakai endpoint akun)
 ASN_PORTAL_KC_CLIENT=asn-portal
 # client yang sama WAJIB juga ada di daftar ini, kalau tidak token ditolak lebih awal
 NAWASARA_STAFF_KC_CLIENTS=nawasara-panel,asn-portal,kisara-mail
@@ -94,7 +95,7 @@ Prefix `/api/v1/asn-portal`.
 
 ### Akun (butuh login)
 
-Middleware: `api.staff.identity` → `api.client:<ASN_PORTAL_KC_CLIENT>` → batas per `sub`.
+Middleware: `api.staff.identity` → `api.client:<ASN_PORTAL_KC_CLIENT>` → batas per `sub`. Nilai env boleh satu client atau daftar dipisah koma (spasi dan entri kosong dibuang); daftar kosong menolak semua. Token client lain 403 `client_not_allowed`.
 
 | Metode | Path | Isi |
 |---|---|---|
@@ -252,7 +253,8 @@ offline (`KeycloakDirectory::sessions`, per klien di
 
 - **Aplikasi baru yang memakai sesi 30 hari wajib ditambahkan** ke
   `ASN_PORTAL_OFFLINE_CLIENTS`. Kalau tidak, laptop yang hilang tetap masuk ke
-  aplikasi itu meski pegawai sudah menekan tombolnya.
+  aplikasi itu meski pegawai sudah menekan tombolnya. Bawaan sudah memuat
+  `kisara-android`; bila env ini diisi di produksi, tambahkan juga di sana.
 - **Gagal berarti gagal.** Bila Keycloak tidak menjawab, halaman menjawab 503,
   bukan "0 perangkat". Sebuah sesi dihitung dikeluarkan hanya bila bagian online
   DAN offline-nya terhapus (404 = sudah tidak ada). Sebagian gagal dilaporkan
