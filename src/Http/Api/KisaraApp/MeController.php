@@ -6,6 +6,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Log;
+use Nawasara\AsnPortal\Services\KisaraApp\ModuleAccess;
 use Nawasara\AsnPortal\Support\KisaraAppIdentity;
 use Nawasara\Keycloak\Models\KeycloakUser;
 
@@ -19,6 +20,8 @@ use Nawasara\Keycloak\Models\KeycloakUser;
  */
 class MeController extends Controller
 {
+    public function __construct(private readonly ModuleAccess $modules) {}
+
     public function __invoke(Request $request): JsonResponse
     {
         $claims = (array) $request->attributes->get('staff_claims', []);
@@ -36,7 +39,30 @@ class MeController extends Controller
             ], 403);
         }
 
-        return response()->json(['data' => KisaraAppIdentity::present($claims, $this->opd($nip))]);
+        $data = KisaraAppIdentity::present($claims, $this->opd($nip)) + [
+            'is_pic' => $this->isPic((string) ($claims['sub'] ?? '')),
+            'modules' => $this->modules->forNip($nip),
+            'min_version_code' => ModuleAccess::versionCode(config('nawasara-asn-portal.kisara_app.min_version_code')),
+            'recommended_version_code' => ModuleAccess::versionCode(config('nawasara-asn-portal.kisara_app.recommended_version_code')),
+        ];
+
+        return response()->json(['data' => $data]);
+    }
+
+    /**
+     * PIC of at least one active registry asset (same source as the Akun
+     * Kisara server and site lists). Registry is optional for this package,
+     * so without it nobody is a PIC.
+     */
+    private function isPic(string $sub): bool
+    {
+        $service = \Nawasara\Registry\Services\AssetAssignmentService::class;
+
+        if ($sub === '' || ! class_exists($service)) {
+            return false;
+        }
+
+        return app($service)->assetsForKeycloakSub($sub)->isNotEmpty();
     }
 
     /**

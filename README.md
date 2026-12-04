@@ -60,6 +60,10 @@ ASN_PORTAL_MAIL_KC_CLIENT=kisara-mail
 # client aplikasi Kisara Mobile; kosong = rute /kisara-app/* menolak semua (juga daftarkan di NAWASARA_STAFF_KC_CLIENTS)
 KISARA_APP_KC_CLIENT=kisara-android
 KISARA_APP_RATE_PER_MINUTE=120    # per sub, bawaan 120
+KISARA_APP_MIN_VERSION_CODE=0          # versi minimum (version code Android); 0 = tanpa batas
+KISARA_APP_RECOMMENDED_VERSION_CODE=0  # versi yang disarankan; 0 = tanpa kartu pembaruan
+KISARA_APP_SUPPORT_URL=                # tautan bantuan untuk layar versi/galat
+KISARA_APP_PUBLIC_RATE_PER_MINUTE=60   # per IP untuk /kisara-app/public/config
 
 # opsional, bawaannya sudah benar untuk produksi
 ASN_PORTAL_KC_REALM=              # kosong = client Keycloak bawaan (Vault `keycloak`)
@@ -150,7 +154,15 @@ Middleware: `api.staff.identity` → `api.client:<KISARA_APP_KC_CLIENT>` → bat
 
 | Metode | Path | Isi |
 |---|---|---|
-| GET | `/me` | `{name, nip, opd}` untuk ASN aktif. 403 `not_eligible` bila bukan ASN (username bukan NIP 18 digit) atau akun Keycloak nonaktif; 403 `client_not_allowed` bila `azp` bukan klien aplikasi. `opd` memakai snapshot SIMAS Registry bila paket Registry terpasang, selain itu `null` |
+| GET | `/me` | `{name, nip, opd, avatar_initials, is_pic, modules:[{key,enabled,stage}], min_version_code, recommended_version_code}` untuk ASN aktif. `modules` dari Akses Layanan Kisara: app `kisara-app-attendance` dan `kisara-app-pilot` muncul sebagai `attendance` dan `pilot` di `modules[].key` (`enabled` mengikuti `KisaraAccess::allows`: kill switch mematikan semua, `open_to_all` membuka semua, selain itu baris per NIP). `is_pic` true bila ASN PIC satu aset aktif di Registry (tanpa Registry: false). 403 `not_eligible` bila bukan ASN (username bukan NIP 18 digit) atau akun Keycloak nonaktif; 403 `client_not_allowed` bila `azp` bukan klien aplikasi. `opd` memakai snapshot SIMAS Registry bila paket Registry terpasang, selain itu `null` |
+
+### Aplikasi Kisara Mobile tanpa login
+
+Prefiks `/api/v1/kisara-app/public`, hanya batas per IP (`KISARA_APP_PUBLIC_RATE_PER_MINUTE`), tanpa `api.staff.identity`. Tidak ada data pribadi.
+
+| Metode | Path | Isi |
+|---|---|---|
+| GET | `/config` | `{data:{min_version_code, recommended_version_code, support_url}}` dari env di atas |
 
 ### Kisara Mail antarserver (token `nws_`)
 

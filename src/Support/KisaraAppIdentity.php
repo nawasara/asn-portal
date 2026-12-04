@@ -40,7 +40,7 @@ final class KisaraAppIdentity
 
     /**
      * @param  array<string, mixed>  $claims
-     * @return array{name: ?string, nip: ?string, opd: ?string}
+     * @return array{name: ?string, nip: ?string, opd: ?string, avatar_initials: string}
      */
     public static function present(array $claims, ?string $opd): array
     {
@@ -50,7 +50,21 @@ final class KisaraAppIdentity
             'name' => is_string($name) && $name !== '' ? $name : null,
             'nip' => self::nip($claims),
             'opd' => $opd !== null && $opd !== '' ? $opd : null,
+            'avatar_initials' => self::initials(is_string($name) ? $name : ''),
         ];
+    }
+
+    /** Up to two capital letters: first letters of the first and last words; "" when no name. */
+    public static function initials(string $name): string
+    {
+        $words = preg_split('/\s+/u', trim($name), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if ($words === []) {
+            return '';
+        }
+        $first = mb_substr($words[0], 0, 1);
+        $last = count($words) > 1 ? mb_substr($words[count($words) - 1], 0, 1) : '';
+
+        return mb_strtoupper($first.$last);
     }
 
     /** @param  array<string, mixed>  $claims */

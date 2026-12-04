@@ -36,6 +36,14 @@ return [
     'kisara_app' => [
         'client_id' => env('KISARA_APP_KC_CLIENT', ''),
         'rate_limit_per_minute' => (int) env('KISARA_APP_RATE_PER_MINUTE', 120),
+        // Minimum version (app blocked by the update screen) and recommended
+        // version (update card), as Android version codes. 0 = no limit.
+        // Read by /me and GET /kisara-app/public/config.
+        'min_version_code' => (int) env('KISARA_APP_MIN_VERSION_CODE', 0),
+        'recommended_version_code' => (int) env('KISARA_APP_RECOMMENDED_VERSION_CODE', 0),
+        'support_url' => env('KISARA_APP_SUPPORT_URL', ''),
+        // Per-IP limit for GET /kisara-app/public/config (no token).
+        'public_rate_limit_per_minute' => (int) env('KISARA_APP_PUBLIC_RATE_PER_MINUTE', 60),
     ],
 
     /*
@@ -161,6 +169,20 @@ return [
                 'label' => 'Kisara Mail',
                 'short' => 'Mail',
                 'description' => 'patra.ponorogo.go.id',
+                'opd_override' => false,
+            ],
+            // Kisara Mobile modules (FR-18). Keys start with
+            // `kisara-app-`; /me reports them without the prefix (attendance, pilot).
+            'kisara-app-attendance' => [
+                'label' => 'Kisara Mobile: Presensi',
+                'short' => 'Presensi',
+                'description' => 'Modul presensi di aplikasi Kisara Mobile',
+                'opd_override' => false,
+            ],
+            'kisara-app-pilot' => [
+                'label' => 'Kisara Mobile: Uji coba',
+                'short' => 'Uji coba',
+                'description' => 'Modul uji coba di aplikasi Kisara Mobile',
                 'opd_override' => false,
             ],
         ],

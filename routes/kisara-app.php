@@ -13,3 +13,6 @@ use Nawasara\AsnPortal\Http\Api\KisaraApp\MeController;
 */
 
 Route::get('/me', MeController::class)->name('me');
+
+// GET /kisara-app/public/config is NOT here: it needs no token and lives in a
+// separate group in AsnPortalServiceProvider (routes/kisara-app-public.php).
