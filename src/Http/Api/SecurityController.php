@@ -6,6 +6,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Nawasara\AsnPortal\Services\IpLocator;
+use Nawasara\AsnPortal\Services\KisaraApp\KisaraAppRevoker;
 use Nawasara\AsnPortal\Services\KeycloakDirectory;
 use Nawasara\AsnPortal\Services\PortalAudit;
 use Nawasara\AsnPortal\Services\SecurityNotifier;
@@ -26,6 +27,7 @@ class SecurityController extends Controller
         protected KeycloakDirectory $directory,
         protected PortalAudit $audit,
         protected SecurityNotifier $notifier,
+        protected KisaraAppRevoker $revoker,
     ) {}
 
     /** GET /account/profile */
@@ -188,6 +190,7 @@ class SecurityController extends Controller
         }
 
         $this->audit->record('session_revoked', $sub, ClientIp::from($request), ['session_id' => $id]);
+        $this->revoker->revokeSessions($sub, [$id]);
 
         return response()->json(null, 204);
     }
@@ -199,6 +202,7 @@ class SecurityController extends Controller
         $current = $this->sid($request);
         $revoked = 0;
         $failed = 0;
+        $endedIds = [];
 
         try {
             $sessions = $this->directory->sessions($sub);
@@ -216,10 +220,21 @@ class SecurityController extends Controller
                 continue;
             }
 
-            $this->directory->endSession($session) ? $revoked++ : $failed++;
+            if ($this->directory->endSession($session)) {
+                $revoked++;
+                $endedIds[] = $id;
+            } else {
+                $failed++;
+            }
         }
 
         $this->audit->record('other_sessions_revoked', $sub, ClientIp::from($request), ['count' => $revoked, 'failed' => $failed]);
+
+        // All phones but the caller's when everything ended; otherwise only
+        // the phones whose session really ended (a failed one still works).
+        $failed === 0
+            ? $this->revoker->revokeOthers($sub, $current)
+            : $this->revoker->revokeSessions($sub, $endedIds);
 
         if ($revoked > 0) {
             $this->notifier->alert($this->email($sub), 'Anda keluar dari perangkat lain', [
