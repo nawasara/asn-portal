@@ -42,10 +42,8 @@
         "nawasara/ui": "*",
         "nawasara/auth-primitives": "*",
         "nawasara/keycloak": "*",
+        "nawasara/notification": "*",
         "nawasara/vault": "*"
-    },
-    "suggest": {
-        "nawasara/notification": "Email for one-time codes and security alerts (Notify, with sensitive())"
     },
     "extra": {
         "laravel": {

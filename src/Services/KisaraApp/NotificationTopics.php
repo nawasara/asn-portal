@@ -16,6 +16,9 @@ final class NotificationTopics
 {
     public const MAIL_NEW = 'mail.new';
 
+    /** Test notification from POST /notifications/test: no switch, always pushed. */
+    public const TEST = 'test';
+
     /**
      * Order here is the order of groups and rows on the screen.
      *
@@ -63,6 +66,43 @@ final class NotificationTopics
 
     /** Where the mailbox rows sit among the groups (after security). */
     private const MAIL_AFTER = 'security.credential_changed';
+
+    /**
+     * Android notification channel id the app creates for a topic, or null
+     * for a topic nothing knows (inbox only, no push).
+     */
+    public static function channelFor(string $topic): ?string
+    {
+        return match (true) {
+            str_starts_with($topic, 'security.') && isset(self::TOPICS[$topic]) => 'security',
+            str_starts_with($topic, self::MAIL_NEW.':') && strlen($topic) > strlen(self::MAIL_NEW) + 1 => 'email',
+            $topic === 'vpn.expiring', $topic === 'pic.alert', $topic === self::TEST => 'services',
+            $topic === 'announcement' => 'announcements',
+            default => null,
+        };
+    }
+
+    /**
+     * Whether a push goes out. `$stored` is the saved switch or null when
+     * there is no row (then the topic default applies). A locked topic and
+     * the test notification are always on; an unknown topic never pushes.
+     */
+    public static function pushEnabled(string $topic, ?bool $stored): bool
+    {
+        if ($topic === self::TEST) {
+            return true;
+        }
+        if (self::channelFor($topic) === null) {
+            return false;
+        }
+
+        $def = self::TOPICS[$topic] ?? null;
+        if ($def !== null && $def['locked']) {
+            return true;
+        }
+
+        return $stored ?? ($def['default'] ?? true);
+    }
 
     public static function mailKey(string $address): string
     {

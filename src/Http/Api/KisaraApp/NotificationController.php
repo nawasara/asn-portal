@@ -7,6 +7,8 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Log;
 use Nawasara\AsnPortal\Models\KisaraApp\Notification;
+use Nawasara\AsnPortal\Services\KisaraApp\KisaraAppNotifier;
+use Nawasara\AsnPortal\Services\KisaraApp\NotificationTopics;
 
 /**
  * The signed-in ASN's inbox. Same shape as the citizen inbox.
@@ -14,6 +16,7 @@ use Nawasara\AsnPortal\Models\KisaraApp\Notification;
  *   GET   /api/v1/kisara-app/notifications?page=1
  *   PATCH /api/v1/kisara-app/notifications/{id}/read
  *   PATCH /api/v1/kisara-app/notifications/read-all
+ *   POST  /api/v1/kisara-app/notifications/test   (one push to the caller's own phones)
  *
  * The inbox fills whatever the push switches say. Every query is scoped to
  * the `sub` on the token, never to input.
@@ -74,6 +77,28 @@ class NotificationController extends Controller
         Log::info('kisara_app.notifications.read_all', ['sub' => $sub, 'updated' => $updated]);
 
         return response()->json(['data' => ['updated' => $updated, 'unread' => 0]]);
+    }
+
+    /**
+     * Proves push works end to end for the caller. Goes only to the caller's
+     * own devices, and the route is limited to 3 per hour per account
+     * (limiter `nawasara-kisara-app-test-notification`). 202: the push is on
+     * its way, delivery is up to FCM and the phone.
+     */
+    public function test(Request $request, KisaraAppNotifier $notifier): JsonResponse
+    {
+        $sub = $this->sub($request);
+
+        $row = $notifier->send(
+            $sub,
+            NotificationTopics::TEST,
+            'Kabar uji Kisara',
+            'Pemberitahuan di HP Anda berjalan dengan baik.',
+        );
+
+        Log::info('kisara_app.notifications.test', ['sub' => $sub]);
+
+        return response()->json(['data' => ['id' => $row?->id]], 202);
     }
 
     /** Allow-list, not toArray(): a column added later does not leak by default. */

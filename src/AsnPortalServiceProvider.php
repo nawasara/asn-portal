@@ -31,6 +31,10 @@ class AsnPortalServiceProvider extends ServiceProvider
         $this->app->singleton(Services\KeycloakDirectory::class);
         $this->app->singleton(Services\KisaraAccess::class);
 
+        // The push provider behind Kisara Mobile notifications. Rebind this
+        // to move the app to its own Firebase project (decision D-10).
+        $this->app->singleton(Services\KisaraApp\PushSender::class, Services\KisaraApp\FcmPushSender::class);
+
         // Codes are HMAC'd with the app key, so a cache dump alone does not
         // reveal them.
         $this->app->bind(Services\OtpChallenge::class, fn ($app) => new Services\OtpChallenge(
@@ -244,6 +248,13 @@ class AsnPortalServiceProvider extends ServiceProvider
 
             return Limit::perMinute((int) config('nawasara-asn-portal.kisara_app.rate_limit_per_minute', 120))
                 ->by(is_string($sub) && $sub !== '' ? 'kisara-app:'.$sub : 'kisara-app-ip:'.$request->ip());
+        });
+
+        // Test notification: 3 per hour per employee. Each one reaches real phones.
+        RateLimiter::for('nawasara-kisara-app-test-notification', function (Request $request) {
+            $sub = $request->attributes->get('staff_sub');
+
+            return Limit::perHour(3)->by(is_string($sub) && $sub !== '' ? 'kisara-app-test:'.$sub : 'kisara-app-test-ip:'.$request->ip());
         });
 
         // Kisara mobile app, public config: no token, so per IP.
