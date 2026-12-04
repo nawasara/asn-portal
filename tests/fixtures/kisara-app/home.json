@@ -1,0 +1,36 @@
+{
+  "data": {
+    "attention": [
+      {
+        "kind": "security_passkey_missing",
+        "title": "Belum ada passkey",
+        "body": "Daftarkan passkey agar masuk lebih aman.",
+        "action": { "route": "/account/security", "label": "Atur keamanan" }
+      },
+      {
+        "kind": "security_2fa_off",
+        "title": "Verifikasi dua langkah mati",
+        "body": "Nyalakan agar akun tidak mudah diambil alih.",
+        "action": { "route": "/account/security", "label": "Nyalakan" }
+      },
+      {
+        "kind": "vpn_expiring",
+        "title": "VPN berakhir 5 hari lagi",
+        "body": "Ajukan perpanjangan sebelum 8 Des.",
+        "action": { "route": "/account/services/vpn", "label": "Lihat VPN" }
+      },
+      {
+        "kind": "security_notice_unacknowledged",
+        "title": "Kabar keamanan belum ditindak",
+        "body": "Ada kabar keamanan yang perlu Anda baca.",
+        "action": { "route": "/inbox", "label": "Buka kabar" }
+      },
+      {
+        "kind": "pic_alert_open",
+        "title": "Peringatan layanan masih terbuka",
+        "body": "Satu situs contoh membutuhkan tindakan PIC.",
+        "action": { "route": "/account/services/sites-servers", "label": "Lihat layanan" }
+      }
+    ]
+  }
+}

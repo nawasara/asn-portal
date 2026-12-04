@@ -1,0 +1,1 @@
+Copied verbatim from d:/claude-for-work/asn-super-apps/mobile/contract/kisara-app/ (home.json, home-empty.json, launcher.json). JSON has no comments, so the source is named here. Do not edit; update the source and recopy.

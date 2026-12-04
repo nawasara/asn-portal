@@ -1,0 +1,140 @@
+{
+  "data": {
+    "sections": [
+      {
+        "id": "kisara",
+        "label": "Kisara"
+      },
+      {
+        "id": "opd",
+        "label": "Aplikasi perangkat daerah"
+      }
+    ],
+    "items": [
+      {
+        "id": "kisara-mail",
+        "label": "Kisara Mail",
+        "name": "Kisara Mail",
+        "url": "https://kisara-mail.example.test/",
+        "icon": "kisara-mail",
+        "icon_url": null,
+        "abbreviation": "KM",
+        "color": "#1F6FB2",
+        "section": "kisara",
+        "order": 1
+      },
+      {
+        "id": "docs",
+        "label": "Docs",
+        "name": "Docs",
+        "url": "https://docs.example.test/",
+        "icon": "docs",
+        "icon_url": null,
+        "abbreviation": "DC",
+        "color": "#0F8B8D",
+        "section": "kisara",
+        "order": 2
+      },
+      {
+        "id": "sheets",
+        "label": "Sheets",
+        "name": "Sheets",
+        "url": "https://sheets.example.test/",
+        "icon": "sheets",
+        "icon_url": null,
+        "abbreviation": "SH",
+        "color": "#2F9E6B",
+        "section": "kisara",
+        "order": 3
+      },
+      {
+        "id": "slides",
+        "label": "Slides",
+        "name": "Slides",
+        "url": "https://slides.example.test/",
+        "icon": "slides",
+        "icon_url": null,
+        "abbreviation": "SL",
+        "color": "#E0A82E",
+        "section": "kisara",
+        "order": 4
+      },
+      {
+        "id": "drive",
+        "label": "Drive",
+        "name": "Drive",
+        "url": "https://drive.example.test/",
+        "icon": "drive",
+        "icon_url": null,
+        "abbreviation": "DR",
+        "color": "#1F6FB2",
+        "section": "kisara",
+        "order": 5
+      },
+      {
+        "id": "kisara-pdf",
+        "label": "Kisara PDF",
+        "name": "Kisara PDF",
+        "url": "https://kisara-pdf.example.test/",
+        "icon": "kisara-pdf",
+        "icon_url": null,
+        "abbreviation": "PD",
+        "color": "#BE123C",
+        "section": "kisara",
+        "order": 6
+      },
+      {
+        "id": "portal-asn",
+        "label": "Portal ASN",
+        "name": "Portal ASN",
+        "url": "https://portal-asn.example.test/",
+        "icon": "portal-asn",
+        "icon_url": null,
+        "abbreviation": "PA",
+        "color": "#125B61",
+        "section": "kisara",
+        "order": 7
+      },
+      {
+        "id": "akun-kisara",
+        "label": "Akun Kisara",
+        "name": "Akun Kisara",
+        "url": "https://akun-kisara.example.test/",
+        "icon": "akun-kisara",
+        "icon_url": null,
+        "abbreviation": "AK",
+        "color": "#0F8B8D",
+        "section": "kisara",
+        "order": 8
+      },
+      {
+        "id": "app-contoh-satu",
+        "label": "Aplikasi Contoh Satu",
+        "name": "Aplikasi Contoh Satu",
+        "url": "https://app-contoh-satu.example.test/",
+        "icon": null,
+        "icon_url": null,
+        "abbreviation": "AS",
+        "color": "#475569",
+        "section": "opd",
+        "order": 9
+      },
+      {
+        "id": "app-contoh-dua",
+        "label": "Aplikasi Contoh Dua",
+        "name": "Aplikasi Contoh Dua",
+        "url": "https://app-contoh-dua.example.test/",
+        "icon": null,
+        "icon_url": null,
+        "abbreviation": "AD",
+        "color": "#B45309",
+        "section": "opd",
+        "order": 10
+      }
+    ],
+    "all_apps": {
+      "label": "Semua aplikasi",
+      "url": "https://portal.example.test/apps"
+    }
+  }
+}

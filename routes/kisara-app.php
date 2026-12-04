@@ -2,6 +2,8 @@
 
 use Illuminate\Support\Facades\Route;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\DeviceController;
+use Nawasara\AsnPortal\Http\Api\KisaraApp\HomeController;
+use Nawasara\AsnPortal\Http\Api\KisaraApp\LauncherController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\MeController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\NotificationController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\NotificationPreferenceController;
@@ -16,6 +18,8 @@ use Nawasara\AsnPortal\Http\Api\KisaraApp\NotificationPreferenceController;
 */
 
 Route::get('/me', MeController::class)->name('me');
+Route::get('/home', HomeController::class)->name('home');
+Route::get('/launcher', LauncherController::class)->name('launcher');
 
 Route::post('/devices', [DeviceController::class, 'store'])->name('devices.store');
 Route::delete('/devices', [DeviceController::class, 'destroy'])->name('devices.destroy');
