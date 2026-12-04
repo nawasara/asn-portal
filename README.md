@@ -155,6 +155,8 @@ Middleware: `api.staff.identity` → `api.client:<KISARA_APP_KC_CLIENT>` → bat
 | Metode | Path | Isi |
 |---|---|---|
 | GET | `/me` | `{name, nip, opd, avatar_initials, is_pic, modules:[{key,enabled,stage}], min_version_code, recommended_version_code}` untuk ASN aktif. `modules` dari Akses Layanan Kisara: app `kisara-app-attendance` dan `kisara-app-pilot` muncul sebagai `attendance` dan `pilot` di `modules[].key` (`enabled` mengikuti `KisaraAccess::allows`: kill switch mematikan semua, `open_to_all` membuka semua, selain itu baris per NIP). `is_pic` true bila ASN PIC satu aset aktif di Registry (tanpa Registry: false). 403 `not_eligible` bila bukan ASN (username bukan NIP 18 digit) atau akun Keycloak nonaktif; 403 `client_not_allowed` bila `azp` bukan klien aplikasi. `opd` memakai snapshot SIMAS Registry bila paket Registry terpasang, selain itu `null` |
+| POST | `/devices` | `{token, platform?, app_version_code?, device_label?}` mendaftarkan HP untuk kabar. 201 `{data:{registered_at}}` bila token baru, 200 bila sudah ada (`last_seen_at` diperbarui, `revoked_at` dikosongkan). Token yang sama milik `sub` lain **pindah** ke `sub` ini (satu HP satu akun). `token` 32 sampai 255 karakter `[A-Za-z0-9_:-]`, `platform` `android` (bawaan) atau `ios`, `device_label` maks 60 karakter (karakter kontrol dibuang). 422 bila token kosong atau bukan bentuk FCM; 403 `not_eligible` bila bukan ASN. Maks 10 HP per akun (yang terlama dihapus). Token tidak pernah dikembalikan atau dicatat penuh (log hanya 8 karakter terakhir) |
+| DELETE | `/devices` | `{token}` melepas HP milik `sub` ini. 204 selalu, termasuk bila token tidak ada atau bukan milik akun ini |
 
 ### Aplikasi Kisara Mobile tanpa login
 
