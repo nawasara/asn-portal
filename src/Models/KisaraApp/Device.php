@@ -1,0 +1,75 @@
+<?php
+
+namespace Nawasara\AsnPortal\Models\KisaraApp;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Nawasara\AsnPortal\Support\KisaraAppDevice;
+
+/**
+ * A phone registered for Kisara Mobile push. See the migration for why the
+ * token is unique across accounts. The token is a credential for sending
+ * pushes: never serialize it into an API response or a log line.
+ */
+class Device extends Model
+{
+    protected $table = 'nawasara_kisara_app_devices';
+
+    protected $fillable = ['sub', 'nip', 'fcm_token', 'platform', 'app_version_code', 'device_label', 'keycloak_session_id', 'last_seen_at', 'revoked_at'];
+
+    protected $hidden = ['fcm_token'];
+
+    protected $casts = [
+        'app_version_code' => 'integer',
+        'last_seen_at' => 'datetime',
+        'revoked_at' => 'datetime',
+    ];
+
+    /**
+     * Register or refresh a token for an account.
+     *
+     * Moves the row when another account held the token (the phone changed
+     * hands), clears `revoked_at` (a fresh sign-in), overwrites `keycloak_session_id` with the current token's `sid`, and trims the account's
+     * oldest devices beyond MAX_PER_SUB. The row is locked while decided so
+     * two concurrent registrations of one token cannot both claim "created".
+     *
+     * @return array{device: self, outcome: string}
+     */
+    public static function register(string $sub, string $nip, string $token, string $platform, ?int $appVersionCode, ?string $label, ?string $sessionId = null): array
+    {
+        try {
+            return DB::transaction(fn () => self::registerLocked($sub, $nip, $token, $platform, $appVersionCode, $label, $sessionId));
+        } catch (UniqueConstraintViolationException) {
+            // Lost the race on the unique token: the row exists now, so the retry updates it.
+            return DB::transaction(fn () => self::registerLocked($sub, $nip, $token, $platform, $appVersionCode, $label, $sessionId));
+        }
+    }
+
+    private static function registerLocked(string $sub, string $nip, string $token, string $platform, ?int $appVersionCode, ?string $label, ?string $sessionId = null): array
+    {
+        $device = self::where('fcm_token', $token)->lockForUpdate()->first() ?? new self(['fcm_token' => $token]);
+        $outcome = KisaraAppDevice::outcome($device->exists ? $device->sub : null, $sub);
+
+        $device->fill([
+            'sub' => $sub,
+            'nip' => $nip,
+            'platform' => $platform,
+            'app_version_code' => $appVersionCode,
+            'device_label' => $label,
+            'last_seen_at' => now(),
+            'keycloak_session_id' => $sessionId,
+            'revoked_at' => null,
+        ]);
+
+        $device->save();
+
+        $keep = self::where('sub', $sub)
+            ->orderByDesc('last_seen_at')->orderByDesc('id')
+            ->limit(KisaraAppDevice::MAX_PER_SUB)
+            ->pluck('id');
+        self::where('sub', $sub)->whereNotIn('id', $keep)->delete();
+
+        return ['device' => $device, 'outcome' => $outcome];
+    }
+}

@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Nawasara\AsnPortal\Http\Api\KisaraApp\DeviceController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\MeController;
 
 /*
@@ -13,6 +14,9 @@ use Nawasara\AsnPortal\Http\Api\KisaraApp\MeController;
 */
 
 Route::get('/me', MeController::class)->name('me');
+
+Route::post('/devices', [DeviceController::class, 'store'])->name('devices.store');
+Route::delete('/devices', [DeviceController::class, 'destroy'])->name('devices.destroy');
 
 // GET /kisara-app/public/config is NOT here: it needs no token and lives in a
 // separate group in AsnPortalServiceProvider (routes/kisara-app-public.php).
