@@ -44,6 +44,10 @@ return [
         'support_url' => env('KISARA_APP_SUPPORT_URL', ''),
         // Per-IP limit for GET /kisara-app/public/config (no token).
         'public_rate_limit_per_minute' => (int) env('KISARA_APP_PUBLIC_RATE_PER_MINUTE', 60),
+        // Inbox entries older than this are hidden and deleted by the daily prune.
+        'notifications' => [
+            'retention_days' => (int) env('KISARA_APP_NOTIFICATION_RETENTION_DAYS', 30),
+        ],
     ],
 
     /*

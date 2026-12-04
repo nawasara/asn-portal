@@ -338,6 +338,14 @@ class AsnPortalServiceProvider extends ServiceProvider
                 ->timezone('Asia/Jakarta')
                 ->withoutOverlapping(30);
 
+            // Kisara Mobile inbox retention (KISARA_APP_NOTIFICATION_RETENTION_DAYS).
+            $this->app->make(Schedule::class)
+                ->call(fn () => app(\Nawasara\AsnPortal\Services\KisaraApp\NotificationCleanup::class)->run())
+                ->name('nawasara-asn-portal:prune-kisara-app-notifications')
+                ->dailyAt('03:50')
+                ->timezone('Asia/Jakarta')
+                ->withoutOverlapping(30);
+
             // Kisara Mail health; does nothing until KISARA_MAIL_METRICS_URL is set.
             $this->app->make(Schedule::class)
                 ->call(fn () => app(\Nawasara\AsnPortal\Services\KisaraMailHealth::class)->check())

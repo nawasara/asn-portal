@@ -3,6 +3,8 @@
 use Illuminate\Support\Facades\Route;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\DeviceController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\MeController;
+use Nawasara\AsnPortal\Http\Api\KisaraApp\NotificationController;
+use Nawasara\AsnPortal\Http\Api\KisaraApp\NotificationPreferenceController;
 
 /*
 |--------------------------------------------------------------------------
@@ -17,6 +19,13 @@ Route::get('/me', MeController::class)->name('me');
 
 Route::post('/devices', [DeviceController::class, 'store'])->name('devices.store');
 Route::delete('/devices', [DeviceController::class, 'destroy'])->name('devices.destroy');
+
+Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+Route::patch('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
+Route::patch('/notifications/{id}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
+
+Route::get('/notification-preferences', [NotificationPreferenceController::class, 'show'])->name('notification-preferences.show');
+Route::patch('/notification-preferences', [NotificationPreferenceController::class, 'update'])->name('notification-preferences.update');
 
 // GET /kisara-app/public/config is NOT here: it needs no token and lives in a
 // separate group in AsnPortalServiceProvider (routes/kisara-app-public.php).

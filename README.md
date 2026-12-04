@@ -61,6 +61,7 @@ ASN_PORTAL_MAIL_KC_CLIENT=kisara-mail
 KISARA_APP_KC_CLIENT=kisara-android
 KISARA_APP_RATE_PER_MINUTE=120    # per sub, bawaan 120
 KISARA_APP_MIN_VERSION_CODE=0          # versi minimum (version code Android); 0 = tanpa batas
+KISARA_APP_NOTIFICATION_RETENTION_DAYS=30  # lama kabar disimpan (hari); penjadwal harian 03:50 WIB menghapus yang lebih lama, per 1000 baris
 KISARA_APP_RECOMMENDED_VERSION_CODE=0  # versi yang disarankan; 0 = tanpa kartu pembaruan
 KISARA_APP_SUPPORT_URL=                # tautan bantuan untuk layar versi/galat
 KISARA_APP_PUBLIC_RATE_PER_MINUTE=60   # per IP untuk /kisara-app/public/config
@@ -157,6 +158,11 @@ Middleware: `api.staff.identity` → `api.client:<KISARA_APP_KC_CLIENT>` → bat
 | GET | `/me` | `{name, nip, opd, avatar_initials, is_pic, modules:[{key,enabled,stage}], min_version_code, recommended_version_code}` untuk ASN aktif. `modules` dari Akses Layanan Kisara: app `kisara-app-attendance` dan `kisara-app-pilot` muncul sebagai `attendance` dan `pilot` di `modules[].key` (`enabled` mengikuti `KisaraAccess::allows`: kill switch mematikan semua, `open_to_all` membuka semua, selain itu baris per NIP). `is_pic` true bila ASN PIC satu aset aktif di Registry (tanpa Registry: false). 403 `not_eligible` bila bukan ASN (username bukan NIP 18 digit) atau akun Keycloak nonaktif; 403 `client_not_allowed` bila `azp` bukan klien aplikasi. `opd` memakai snapshot SIMAS Registry bila paket Registry terpasang, selain itu `null` |
 | POST | `/devices` | `{token, platform?, app_version_code?, device_label?}` mendaftarkan HP untuk kabar. 201 `{data:{registered_at}}` bila token baru, 200 bila sudah ada (`last_seen_at` diperbarui, `revoked_at` dikosongkan). Token yang sama milik `sub` lain **pindah** ke `sub` ini (satu HP satu akun). `token` 32 sampai 255 karakter `[A-Za-z0-9_:-]`, `platform` `android` (bawaan) atau `ios`, `device_label` maks 60 karakter (karakter kontrol dibuang). 422 bila token kosong atau bukan bentuk FCM; 403 `not_eligible` bila bukan ASN. Maks 10 HP per akun (yang terlama dihapus). Token tidak pernah dikembalikan atau dicatat penuh (log hanya 8 karakter terakhir) |
 | DELETE | `/devices` | `{token}` melepas HP milik `sub` ini. 204 selalu, termasuk bila token tidak ada atau bukan milik akun ini |
+| GET | `/notifications?page=` | Kotak kabar, 20 per halaman, terbaru dulu: `{data:[{id (UUID),type,title,body,data,read_at,created_at}], meta:{unread (seluruh kotak),current_page,last_page,per_page,total,retention_days}}`. Selalu terisi apa pun sakelar push |
+| PATCH | `/notifications/{id}/read` | Menandai dibaca, `read_at` tetap yang pertama bila diulang. 404 `not_found` bila bukan milik `sub` ini |
+| PATCH | `/notifications/read-all` | `{data:{updated,unread:0}}` |
+| GET | `/notification-preferences` | `{data:{preferences:[{key,group,label,description,enabled,locked}]}}`. Kunci: `security.new_login`, `security.credential_changed` (`locked`), `mail.new:<alamat>` (satu per mailbox milik ASN), `vpn.expiring`, `pic.alert`, `announcement`. Daftar topik hanya di `NotificationTopics` |
+| PATCH | `/notification-preferences` | `{"<key>": true/false}` mengubah hanya kunci yang dikirim, jawaban sama dengan GET. 422 `unknown_topic` (termasuk `mail.new:` mailbox orang lain), `topic_locked`, `invalid_value`; 403 `not_eligible` |
 
 ### Aplikasi Kisara Mobile tanpa login
 
