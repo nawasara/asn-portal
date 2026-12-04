@@ -143,6 +143,16 @@ class AsnPortalServiceProvider extends ServiceProvider
             ->name('nawasara-asn-portal.staff.')
             ->group(__DIR__.'/../routes/staff.php');
 
+        // Kisara mobile app (client `kisara-android`): its own group and
+        // client, so the app cannot reach account or mail routes and vice
+        // versa. No client configured means the group rejects everything.
+        $appClient = trim((string) config('nawasara-asn-portal.kisara_app.client_id', ''));
+
+        Route::prefix((string) config('nawasara-api.route.prefix', 'api/v1').'/kisara-app')
+            ->middleware(['api', 'api.staff.identity', 'api.client:'.$appClient, 'throttle:nawasara-kisara-app'])
+            ->name('nawasara-asn-portal.kisara-app.')
+            ->group(__DIR__.'/../routes/kisara-app.php');
+
         // Shared Kisara endpoints (9-dot launcher), outside /asn-portal: the
         // three products ask for "the Kisara menu", not for a portal page.
         // Scope and rate limit are set per route in routes/kisara.php.
@@ -219,6 +229,13 @@ class AsnPortalServiceProvider extends ServiceProvider
         // Kisara Mail checks mailbox ownership on behalf of the user and
         // caches it for 60 s, so a normal session stays far below this.
         // One caller (the Kisara Mail watcher, once a minute); generous but bounded.
+        RateLimiter::for('nawasara-kisara-app', function (Request $request) {
+            $sub = $request->attributes->get('staff_sub');
+
+            return Limit::perMinute((int) config('nawasara-asn-portal.kisara_app.rate_limit_per_minute', 120))
+                ->by(is_string($sub) && $sub !== '' ? 'kisara-app:'.$sub : 'kisara-app-ip:'.$request->ip());
+        });
+
         RateLimiter::for('nawasara-asn-portal-mail-service', fn (Request $request) => Limit::perMinute(30)->by('asn-portal-mail-service:'.$request->ip()));
 
         RateLimiter::for('nawasara-asn-portal-mail', function (Request $request) {
