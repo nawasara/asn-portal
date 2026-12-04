@@ -10,6 +10,9 @@ return [
     | an unconfigured portal must stay closed, not open to every application
     | in the employee realm.
     |
+    | One id or a comma list (e.g. `asn-portal-production,kisara-android`),
+    | so the Kisara mobile app can call the same account endpoints.
+    |
     | The same client must also be listed in NAWASARA_STAFF_KC_CLIENTS,
     | otherwise the token is rejected one step earlier by the verifier.
     */
@@ -89,7 +92,7 @@ return [
         // WAJIB ditambahkan di sini, atau laptop yang hilang tetap masuk.
         'offline_session_clients' => array_values(array_filter(array_map('trim', explode(',', (string) env(
             'ASN_PORTAL_OFFLINE_CLIENTS',
-            'asn-v2,asn-portal-production,kisara-mail,kisara-workspace-web,kisara-pdf',
+            'asn-v2,asn-portal-production,kisara-mail,kisara-workspace-web,kisara-pdf,kisara-android',
         ))))),
     ],
 

@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Nawasara\AsnPortal\Http\Api\AppIconController;
 use Nawasara\AsnPortal\Livewire\App\Section\Table;
+use Nawasara\AsnPortal\Support\ClientList;
 use Symfony\Component\Finder\Finder;
 
 /**
@@ -109,9 +110,12 @@ class AsnPortalServiceProvider extends ServiceProvider
 
         $prefix = (string) config('nawasara-api.route.prefix', 'api/v1').'/asn-portal';
 
-        // An empty client id yields "api.client:" with no client, which the
-        // middleware treats as reject-all. Unconfigured means closed.
-        $client = trim((string) config('nawasara-asn-portal.client_id', ''));
+        // One id or a comma list (e.g. the web portal plus the Kisara app).
+        // Laravel splits middleware parameters on commas, so the list reaches
+        // api.client as several arguments. Empty yields "api.client:" with no
+        // client, which the middleware treats as reject-all. Unconfigured
+        // means closed.
+        $client = ClientList::middlewareArgument((string) config('nawasara-asn-portal.client_id', ''));
 
         Route::prefix($prefix.'/account')
             ->middleware(['api', 'api.staff.identity', 'api.client:'.$client, 'throttle:nawasara-asn-portal'])
