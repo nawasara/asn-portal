@@ -30,6 +30,8 @@ final class KisaraAppDevice
     public const MAX_PER_SUB = 10;
 
     /** FCM tokens are URL-safe: letters, digits, underscore, hyphen, colon. `D` stops a trailing newline matching `$`. */
+    public const SESSION_ID_PATTERN = '/^[A-Za-z0-9._\-]{1,64}$/D';
+
     public const TOKEN_PATTERN = '/^[A-Za-z0-9_\-:]+$/D';
 
     public static function isValidToken(mixed $token): bool
@@ -57,6 +59,16 @@ final class KisaraAppDevice
         $clean = trim($clean ?? '');
 
         return $clean === '' ? null : $clean;
+    }
+
+    /**
+     * The Keycloak session id (`sid` claim) a device registered under. Null
+     * unless it is a non-empty string of at most 64 characters from
+     * [A-Za-z0-9._-]: a malformed claim must not reach the column.
+     */
+    public static function cleanSessionId(mixed $sid): ?string
+    {
+        return is_string($sid) && preg_match(self::SESSION_ID_PATTERN, $sid) === 1 ? $sid : null;
     }
 
     /**

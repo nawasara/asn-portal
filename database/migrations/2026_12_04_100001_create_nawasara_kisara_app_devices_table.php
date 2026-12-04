@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\Schema;
 | Access paths and indexes:
 |   - upsert by token                  -> unique(fcm_token)
 |   - active devices of one account    -> index(sub, revoked_at)
+|   - devices of one Keycloak session  -> index(sub, keycloak_session_id)
+|     (revoking a session finds its push devices, FR-17)
 |   - "active ASN in 30 days" (FR-21)  -> scan of <= ~15k rows, no index
 |
 | Revoked devices keep their row (revoked_at) until the same token is
@@ -48,6 +50,7 @@ return new class extends Migration
 
             $table->unique('fcm_token', 'nawasara_kisara_app_devices_token_unique');
             $table->index(['sub', 'revoked_at'], 'nawasara_kisara_app_devices_sub_revoked_index');
+            $table->index(['sub', 'keycloak_session_id'], 'nawasara_kisara_app_devices_sub_session_index');
         });
     }
 

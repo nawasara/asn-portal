@@ -84,4 +84,19 @@ class KisaraAppDeviceLogicTest extends TestCase
     {
         $this->assertSame(['android', 'ios'], KisaraAppDevice::PLATFORMS);
     }
+
+    public function test_session_id_of_keycloak_shape_is_kept(): void
+    {
+        $this->assertSame('3f2a9c1e-7b4d-4e0a-9c1e-0a1b2c3d4e5f', KisaraAppDevice::cleanSessionId('3f2a9c1e-7b4d-4e0a-9c1e-0a1b2c3d4e5f'));
+        $this->assertSame('a.b_c-D9', KisaraAppDevice::cleanSessionId('a.b_c-D9'));
+        $this->assertSame(str_repeat('a', 64), KisaraAppDevice::cleanSessionId(str_repeat('a', 64)));
+    }
+
+    public function test_missing_or_malformed_session_id_becomes_null(): void
+    {
+        foreach ([null, '', str_repeat('a', 65), 'has space', "abc
+", 'a/b', 'é', 123, [], true] as $bad) {
+            $this->assertNull(KisaraAppDevice::cleanSessionId($bad), var_export($bad, true));
+        }
+    }
 }

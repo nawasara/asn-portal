@@ -30,23 +30,23 @@ class Device extends Model
      * Register or refresh a token for an account.
      *
      * Moves the row when another account held the token (the phone changed
-     * hands), clears `revoked_at` (a fresh sign-in), and trims the account's
+     * hands), clears `revoked_at` (a fresh sign-in), overwrites `keycloak_session_id` with the current token's `sid`, and trims the account's
      * oldest devices beyond MAX_PER_SUB. The row is locked while decided so
      * two concurrent registrations of one token cannot both claim "created".
      *
      * @return array{device: self, outcome: string}
      */
-    public static function register(string $sub, string $nip, string $token, string $platform, ?int $appVersionCode, ?string $label): array
+    public static function register(string $sub, string $nip, string $token, string $platform, ?int $appVersionCode, ?string $label, ?string $sessionId = null): array
     {
         try {
-            return DB::transaction(fn () => self::registerLocked($sub, $nip, $token, $platform, $appVersionCode, $label));
+            return DB::transaction(fn () => self::registerLocked($sub, $nip, $token, $platform, $appVersionCode, $label, $sessionId));
         } catch (UniqueConstraintViolationException) {
             // Lost the race on the unique token: the row exists now, so the retry updates it.
-            return DB::transaction(fn () => self::registerLocked($sub, $nip, $token, $platform, $appVersionCode, $label));
+            return DB::transaction(fn () => self::registerLocked($sub, $nip, $token, $platform, $appVersionCode, $label, $sessionId));
         }
     }
 
-    private static function registerLocked(string $sub, string $nip, string $token, string $platform, ?int $appVersionCode, ?string $label): array
+    private static function registerLocked(string $sub, string $nip, string $token, string $platform, ?int $appVersionCode, ?string $label, ?string $sessionId = null): array
     {
         $device = self::where('fcm_token', $token)->lockForUpdate()->first() ?? new self(['fcm_token' => $token]);
         $outcome = KisaraAppDevice::outcome($device->exists ? $device->sub : null, $sub);
@@ -58,13 +58,9 @@ class Device extends Model
             'app_version_code' => $appVersionCode,
             'device_label' => $label,
             'last_seen_at' => now(),
+            'keycloak_session_id' => $sessionId,
             'revoked_at' => null,
         ]);
-
-        if ($outcome === KisaraAppDevice::MOVED) {
-            // The old account's session id says nothing about the new owner.
-            $device->keycloak_session_id = null;
-        }
 
         $device->save();
 

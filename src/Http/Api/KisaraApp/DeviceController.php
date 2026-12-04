@@ -18,7 +18,7 @@ use Nawasara\AsnPortal\Support\KisaraAppIdentity;
  *   DELETE /api/v1/kisara-app/devices   { token }
  *
  * Same shape as the citizen app's device endpoint, in a separate table. The
- * account is always the `sub` on the verified token, never from input, and
+ * account is always the `sub` on the verified token, never from input (the session id likewise comes from the token's `sid`), and
  * the token is never echoed back. Logs carry only the last 8 characters.
  */
 class DeviceController extends Controller
@@ -51,6 +51,7 @@ class DeviceController extends Controller
             $data['platform'] ?? 'android',
             isset($data['app_version_code']) ? (int) $data['app_version_code'] : null,
             $data['device_label'] ?? null,
+            KisaraAppDevice::cleanSessionId($claims['sid'] ?? null),
         );
 
         Log::info('kisara_app.device.'.($result['outcome'] === KisaraAppDevice::MOVED ? 'moved' : 'registered'), [
