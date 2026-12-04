@@ -147,6 +147,14 @@ class AsnPortalServiceProvider extends ServiceProvider
             ->name('nawasara-asn-portal.staff.')
             ->group(__DIR__.'/../routes/staff.php');
 
+        // Kisara mobile app, no token: version gate and support link. Registered
+        // BEFORE the token group below, same prefix, so the open route is not
+        // caught by api.staff.identity.
+        Route::prefix((string) config('nawasara-api.route.prefix', 'api/v1').'/kisara-app/public')
+            ->middleware(['api', 'throttle:nawasara-kisara-app-public'])
+            ->name('nawasara-asn-portal.kisara-app-public.')
+            ->group(__DIR__.'/../routes/kisara-app-public.php');
+
         // Kisara mobile app (client `kisara-android`): its own group and
         // client, so the app cannot reach account or mail routes and vice
         // versa. No client configured means the group rejects everything.
@@ -237,6 +245,10 @@ class AsnPortalServiceProvider extends ServiceProvider
             return Limit::perMinute((int) config('nawasara-asn-portal.kisara_app.rate_limit_per_minute', 120))
                 ->by(is_string($sub) && $sub !== '' ? 'kisara-app:'.$sub : 'kisara-app-ip:'.$request->ip());
         });
+
+        // Kisara mobile app, public config: no token, so per IP.
+        RateLimiter::for('nawasara-kisara-app-public', fn (Request $request) => Limit::perMinute((int) config('nawasara-asn-portal.kisara_app.public_rate_limit_per_minute', 60))
+            ->by('kisara-app-public:'.$request->ip()));
 
         // Kisara Mail checks mailbox ownership on behalf of the user and
         // caches it for 60 s, so a normal session stays far below this.

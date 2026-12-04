@@ -44,12 +44,12 @@ class KisaraAppMeLogicTest extends TestCase
         $this->assertFalse(KisaraAppIdentity::eligibility([], true)['eligible']);
     }
 
-    public function test_present_returns_only_name_nip_and_opd(): void
+    public function test_present_returns_only_name_nip_opd_and_initials(): void
     {
         $claims = ['preferred_username' => self::NIP, 'name' => 'Budi Contoh', 'email' => 'x@example.test', 'sub' => 's-1', 'roles' => ['admin']];
 
         $this->assertSame(
-            ['name' => 'Budi Contoh', 'nip' => self::NIP, 'opd' => 'Dinas Contoh'],
+            ['name' => 'Budi Contoh', 'nip' => self::NIP, 'opd' => 'Dinas Contoh', 'avatar_initials' => 'BC'],
             KisaraAppIdentity::present($claims, 'Dinas Contoh'),
         );
     }
@@ -57,10 +57,18 @@ class KisaraAppMeLogicTest extends TestCase
     public function test_present_without_name_or_opd_gives_nulls_not_other_claims(): void
     {
         $this->assertSame(
-            ['name' => null, 'nip' => self::NIP, 'opd' => null],
+            ['name' => null, 'nip' => self::NIP, 'opd' => null, 'avatar_initials' => ''],
             KisaraAppIdentity::present(['preferred_username' => self::NIP, 'email' => 'x@example.test'], null),
         );
         $this->assertNull(KisaraAppIdentity::present(['preferred_username' => self::NIP, 'name' => ''], '')['name']);
         $this->assertNull(KisaraAppIdentity::present(['preferred_username' => self::NIP], '')['opd']);
+    }
+
+    public function test_initials_take_first_and_last_word_and_survive_odd_names(): void
+    {
+        $this->assertSame('BC', KisaraAppIdentity::initials('Budi Santoso Contoh'));
+        $this->assertSame('B', KisaraAppIdentity::initials('budi'));
+        $this->assertSame('', KisaraAppIdentity::initials('   '));
+        $this->assertSame("\u{c9}A", KisaraAppIdentity::initials("\u{e9}lan  Ahmad"));
     }
 }
