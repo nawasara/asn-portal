@@ -29,9 +29,10 @@ class KisaraAppNotifier
 
     /**
      * @param  array<string, mixed>  $data  deep-link ids stored on the inbox row; `id` (when present) is the push `id`
+     * @param  string|null  $exceptSessionId  skip the device registered with this Keycloak session (the phone that caused the event)
      * @return Notification|null  the inbox row, or null when it could not be written
      */
-    public function send(string $sub, string $topic, string $title, string $body, array $data = []): ?Notification
+    public function send(string $sub, string $topic, string $title, string $body, array $data = [], ?string $exceptSessionId = null): ?Notification
     {
         $row = null;
 
@@ -60,7 +61,7 @@ class KisaraAppNotifier
             }
 
             $id = isset($data['id']) && is_scalar($data['id']) ? (string) $data['id'] : null;
-            $this->push($sub, 'notification', $title, $body, KisaraAppPushPayload::visible($topic, $id, (string) ($row?->id ?? '')), $channel);
+            $this->push($sub, 'notification', $title, $body, KisaraAppPushPayload::visible($topic, $id, (string) ($row?->id ?? '')), $channel, $exceptSessionId);
         } catch (\Throwable $e) {
             Log::error('kisara_app.notification.push_failed', ['topic' => $topic, 'error' => $e::class]);
         }
@@ -84,11 +85,14 @@ class KisaraAppNotifier
     }
 
     /** @param array<string, string> $data */
-    private function push(string $sub, string $kind, ?string $title, ?string $body, array $data, ?string $channelId): void
+    private function push(string $sub, string $kind, ?string $title, ?string $body, array $data, ?string $channelId, ?string $exceptSessionId = null): void
     {
         $tokens = Device::query()
             ->where('sub', $sub)
             ->whereNull('revoked_at')
+            ->when($exceptSessionId !== null, fn ($q) => $q->where(fn ($w) => $w
+                ->whereNull('keycloak_session_id')
+                ->orWhere('keycloak_session_id', '!=', $exceptSessionId)))
             ->orderByDesc('last_seen_at')->orderByDesc('id')
             ->limit(KisaraAppDevice::MAX_PER_SUB)
             ->pluck('fcm_token')

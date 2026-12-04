@@ -19,11 +19,12 @@ class Notification extends Model
 
     protected $table = 'nawasara_kisara_app_notifications';
 
-    protected $fillable = ['sub', 'type', 'title', 'body', 'data', 'read_at'];
+    protected $fillable = ['sub', 'type', 'title', 'body', 'data', 'read_at', 'acked_at', 'ack_answer'];
 
     protected $casts = [
         'data' => 'array',
         'read_at' => 'datetime',
+        'acked_at' => 'datetime',
     ];
 
     public static function retentionDays(): int
