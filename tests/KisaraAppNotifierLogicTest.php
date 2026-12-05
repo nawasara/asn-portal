@@ -31,6 +31,7 @@ class KisaraAppNotifierLogicTest extends TestCase
     public function test_locked_topic_and_test_notification_ignore_a_stored_off(): void
     {
         $this->assertTrue(NotificationTopics::pushEnabled('security.credential_changed', false));
+        $this->assertTrue(NotificationTopics::pushEnabled('security.new_login', false));
         $this->assertTrue(NotificationTopics::pushEnabled(NotificationTopics::TEST, false));
     }
 

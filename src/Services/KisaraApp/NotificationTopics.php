@@ -20,52 +20,58 @@ final class NotificationTopics
     public const TEST = 'test';
 
     /**
-     * Order here is the order of groups and rows on the screen.
+     * Order here is the order of groups and rows on the screen. Only the
+     * first row of a group carries the group caption (see GROUP_CAPTIONS).
      *
-     * @var array<string, array{group: string, label: string, description: string, default: bool, locked: bool}>
+     * @var array<string, array{group: string, label: string, default: bool, locked: bool}>
      */
     public const TOPICS = [
         'security.new_login' => [
             'group' => 'Keamanan',
             'label' => 'Masuk dari perangkat baru',
-            'description' => 'Saat akun Anda dipakai masuk dari perangkat atau jaringan yang belum dikenal',
-            'default' => true,
-            'locked' => false,
-        ],
-        'security.credential_changed' => [
-            'group' => 'Keamanan',
-            'label' => 'Perubahan kata sandi dan keamanan akun',
-            'description' => 'Saat kata sandi, nomor telepon, atau pengaturan keamanan akun berubah',
             'default' => true,
             'locked' => true,
         ],
         'vpn.expiring' => [
             'group' => 'Layanan',
             'label' => 'VPN hampir habis',
-            'description' => 'Pengingat 14 hari dan 3 hari sebelum akses VPN berakhir',
             'default' => true,
             'locked' => false,
         ],
         'pic.alert' => [
             'group' => 'Layanan',
             'label' => 'Layanan yang Anda pegang',
-            'description' => 'Saat layanan yang Anda tangani turun atau kembali normal',
             'default' => true,
             'locked' => false,
         ],
         'announcement' => [
             'group' => 'Pengumuman',
             'label' => 'Pengumuman',
-            'description' => 'Pengumuman dari Diskominfo',
             'default' => true,
             'locked' => false,
         ],
     ];
 
-    public const MAIL_GROUP = 'Email';
+    /**
+     * Always-on security topics the notifier sends but the screen does not
+     * list as a switch. Never filtered by preferences, never patchable.
+     *
+     * @var list<string>
+     */
+    public const HIDDEN_LOCKED = ['security.credential_changed'];
+
+    public const MAIL_GROUP = 'Email baru';
+
+    /** One caption per group, shown once under the group header (mockup v0.2 screen 10). */
+    public const GROUP_CAPTIONS = [
+        'Keamanan' => 'Selalu aktif. Kabar saat akun Anda dipakai masuk dari perangkat atau jaringan yang belum dikenal.',
+        self::MAIL_GROUP => 'Tanpa pengirim dan subjek.',
+        'Layanan' => 'VPN hampir habis dan layanan yang Anda pegang.',
+        'Pengumuman' => 'Dari Diskominfo.',
+    ];
 
     /** Where the mailbox rows sit among the groups (after security). */
-    private const MAIL_AFTER = 'security.credential_changed';
+    private const MAIL_AFTER = 'security.new_login';
 
     /**
      * Android notification channel id the app creates for a topic, or null
@@ -74,7 +80,7 @@ final class NotificationTopics
     public static function channelFor(string $topic): ?string
     {
         return match (true) {
-            str_starts_with($topic, 'security.') && isset(self::TOPICS[$topic]) => 'security',
+            str_starts_with($topic, 'security.') && (isset(self::TOPICS[$topic]) || in_array($topic, self::HIDDEN_LOCKED, true)) => 'security',
             str_starts_with($topic, self::MAIL_NEW.':') && strlen($topic) > strlen(self::MAIL_NEW) + 1 => 'email',
             $topic === 'vpn.expiring', $topic === 'pic.alert', $topic === self::TEST => 'services',
             $topic === 'announcement' => 'announcements',
@@ -96,6 +102,10 @@ final class NotificationTopics
             return false;
         }
 
+        if (in_array($topic, self::HIDDEN_LOCKED, true)) {
+            return true;
+        }
+
         $def = self::TOPICS[$topic] ?? null;
         if ($def !== null && $def['locked']) {
             return true;
@@ -113,7 +123,7 @@ final class NotificationTopics
      * Every switch the caller has, in screen order.
      *
      * @param  list<string>  $mailboxes  addresses the caller owns
-     * @return array<string, array{group: string, label: string, description: string, default: bool, locked: bool}>
+     * @return array<string, array{group: string, label: string, default: bool, locked: bool}>
      */
     public static function switches(array $mailboxes): array
     {
@@ -124,8 +134,7 @@ final class NotificationTopics
             }
             $mail[self::mailKey($address)] = [
                 'group' => self::MAIL_GROUP,
-                'label' => 'Email baru di '.$address,
-                'description' => 'Pemberitahuan saat ada email masuk, tanpa pengirim dan subjek',
+                'label' => $address,
                 'default' => true,
                 'locked' => false,
             ];
@@ -143,22 +152,26 @@ final class NotificationTopics
     }
 
     /**
-     * Screen shape. Stored values sit on top of defaults; a locked topic is
+     * Screen shape: the first row of each group carries the group caption,
+     * the others have a null description. Stored values sit on top of defaults; a locked topic is
      * always on whatever is stored.
      *
      * @param  list<string>  $mailboxes
      * @param  array<string, bool>  $stored
-     * @return list<array{key: string, group: string, label: string, description: string, enabled: bool, locked: bool}>
+     * @return list<array{key: string, group: string, label: string, description: ?string, enabled: bool, locked: bool}>
      */
     public static function describe(array $mailboxes, array $stored): array
     {
         $out = [];
+        $captioned = [];
         foreach (self::switches($mailboxes) as $key => $def) {
+            $first = ! isset($captioned[$def['group']]);
+            $captioned[$def['group']] = true;
             $out[] = [
                 'key' => $key,
                 'group' => $def['group'],
                 'label' => $def['label'],
-                'description' => $def['description'],
+                'description' => $first ? (self::GROUP_CAPTIONS[$def['group']] ?? null) : null,
                 'enabled' => $def['locked'] ? true : (is_bool($stored[$key] ?? null) ? $stored[$key] : $def['default']),
                 'locked' => $def['locked'],
             ];
