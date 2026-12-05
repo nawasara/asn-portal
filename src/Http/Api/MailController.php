@@ -12,6 +12,7 @@ use Nawasara\AsnPortal\Services\PortalAudit;
 use Nawasara\AsnPortal\Services\StaffDirectory;
 use Nawasara\AsnPortal\Support\AccountIdentity;
 use Nawasara\AsnPortal\Support\ClientIp;
+use Nawasara\AsnPortal\Support\MailNotify;
 use Nawasara\AsnPortal\Support\PgpEvent;
 
 /**
@@ -67,7 +68,7 @@ class MailController extends Controller
                 'channel' => self::CHANNEL,
             ]);
         } catch (\Throwable $e) {
-            Log::error('asn-portal: mailbox_opened audit write failed', ['mailbox' => $mailbox['address'], 'error' => class_basename($e)]);
+            Log::error('asn-portal: mailbox_opened audit write failed', ['mailbox' => MailNotify::mask($mailbox['address']), 'error' => class_basename($e)]);
 
             return response()->json(['error' => [
                 'code' => 'audit_unavailable',
@@ -122,7 +123,7 @@ class MailController extends Controller
         try {
             $this->audit->recordOrFail(PortalAudit::MAILBOX_PGP_EVENT, $this->sub($request), ClientIp::from($request), $extra);
         } catch (\Throwable $e) {
-            Log::error('asn-portal: mailbox_pgp_event audit write failed', ['mailbox' => $mailbox['address'], 'type' => $data['type'], 'error' => class_basename($e)]);
+            Log::error('asn-portal: mailbox_pgp_event audit write failed', ['mailbox' => MailNotify::mask($mailbox['address']), 'type' => $data['type'], 'error' => class_basename($e)]);
 
             return response()->json(['error' => [
                 'code' => 'audit_unavailable',

@@ -27,6 +27,14 @@ class PortalApp extends Model
     public const LAUNCHER_SECTIONS = [self::SECTION_WORKSPACE, self::SECTION_ECOSYSTEM];
 
     /**
+     * Section of the Kisara app launcher only (GET /kisara-app/launcher):
+     * SSO apps of regional agencies that Portal ASN lists but that have no
+     * launcher_section. Derived, never stored, so not in LAUNCHER_SECTIONS
+     * (admins cannot pick it) and never sent to the 9-dot web menu.
+     */
+    public const SECTION_REGIONAL = 'regional';
+
+    /**
      * Launcher audience: `all`, or an app key of Akses Layanan Kisara
      * (`workspace`, `mail`, ...) = shown only to whoever KisaraAccess lets
      * use that app. See launcherAudiences().
@@ -39,8 +47,12 @@ class PortalApp extends Model
      */
     public const AUDIENCE_WORKSPACE_PILOT = 'workspace-pilot';
 
-    /** Cache key for the launcher catalog; cleared on every save/delete. */
-    public const LAUNCHER_CACHE_KEY = 'nawasara-asn-portal:launcher-catalog';
+    /**
+     * Cache key for the launcher catalog; cleared on every save/delete.
+     * Versioned: bump it whenever the cached entry shape changes, so a
+     * deploy never serves entries built by the previous release.
+     */
+    public const LAUNCHER_CACHE_KEY = 'nawasara-asn-portal:launcher-catalog:v2';
 
     protected $table = 'nawasara_asn_portal_apps';
 

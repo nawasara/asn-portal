@@ -15,6 +15,9 @@ use Nawasara\AsnPortal\Support\KisaraAppIdentity;
  * The same menu as GET /kisara/launcher, for the signed-in ASN: the NIP
  * comes from the token claims (never a query parameter), and audience and
  * Akses Layanan Kisara filtering plus ETag/304 are LauncherCatalog's.
+ *
+ * Unlike the web menu it adds the `regional` section: the SSO apps of
+ * regional agencies that Portal ASN lists (see LauncherCatalog::regionalEntries).
  */
 class LauncherController extends Controller
 {
@@ -28,6 +31,6 @@ class LauncherController extends Controller
             ], 403);
         }
 
-        return LauncherCatalog::respond($request, $catalog->forNip($nip));
+        return LauncherCatalog::respond($request, $catalog->forNip($nip, includeRegional: true));
     }
 }

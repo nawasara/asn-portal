@@ -78,6 +78,18 @@ class MailNotifyLogicTest extends TestCase
         $this->assertStringContainsString("'mailbox' => MailNotify::mask(", $controller);
     }
 
+    public function test_mail_controller_audit_failure_lines_mask_the_mailbox(): void
+    {
+        $controller = (string) file_get_contents(__DIR__.'/../src/Http/Api/MailController.php');
+        preg_match_all('/Log::\w+\([^;]*/', $controller, $calls);
+        $withMailbox = array_values(array_filter($calls[0], fn (string $call) => str_contains($call, "'mailbox'")));
+
+        $this->assertCount(2, $withMailbox);
+        foreach ($withMailbox as $call) {
+            $this->assertStringContainsString("'mailbox' => MailNotify::mask(", $call);
+        }
+    }
+
     public function test_second_notice_inside_the_window_is_coalesced_and_one_after_it_is_not(): void
     {
         $now = 1000;
