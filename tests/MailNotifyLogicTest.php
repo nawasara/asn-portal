@@ -41,18 +41,41 @@ class MailNotifyLogicTest extends TestCase
 
     public function test_count_wording(): void
     {
-        $this->assertSame('1 email baru di budi@ponorogo.go.id', MailNotify::body('budi@ponorogo.go.id', 1));
-        $this->assertSame('12 email baru di budi@ponorogo.go.id', MailNotify::body('budi@ponorogo.go.id', 12));
+        $this->assertSame('1 email baru di kotak surat Anda', MailNotify::body(1));
+        $this->assertSame('12 email baru di kotak surat Anda', MailNotify::body(12));
         $this->assertSame('Email baru', MailNotify::TITLE);
     }
 
     public function test_topic_data_and_log_domain(): void
     {
         $this->assertSame('mail.new:budi@ponorogo.go.id', MailNotify::topic('Budi@Ponorogo.go.id'));
-        $this->assertSame(['type' => 'mail', 'id' => 'budi@ponorogo.go.id'], MailNotify::data('budi@ponorogo.go.id'));
+        // No `id`: the push then carries the inbox row id (SR-02). The inbox
+        // row's type (mail.new:<address>) still names the mailbox for the app.
+        $this->assertSame(['type' => 'mail'], MailNotify::data());
         $this->assertSame('ponorogo.go.id', MailNotify::domain('budi@ponorogo.go.id'));
         $this->assertStringNotContainsString('budi', MailNotify::domain('budi@ponorogo.go.id'));
         $this->assertSame('', MailNotify::domain('nodomain'));
+    }
+
+    public function test_masked_address_keeps_first_letter_and_domain_only(): void
+    {
+        $this->assertSame('b***@ponorogo.go.id', MailNotify::mask('budi.santoso@ponorogo.go.id'));
+        $this->assertSame('a***@b.id', MailNotify::mask('a@b.id'));
+        $this->assertSame('***', MailNotify::mask('nodomain'));
+        $this->assertSame('***', MailNotify::mask('@b.id'));
+    }
+
+    public function test_pgp_revoked_log_line_masks_the_mailbox(): void
+    {
+        $controller = file_get_contents(__DIR__.'/../src/Http/Api/MailServiceController.php');
+        preg_match_all('/Log::\w+\([^;]*/', $controller, $calls);
+        $this->assertNotEmpty($calls[0]);
+        foreach ($calls[0] as $call) {
+            if (str_contains($call, "'mailbox'")) {
+                $this->assertStringContainsString("'mailbox' => MailNotify::mask(", $call);
+            }
+        }
+        $this->assertStringContainsString("'mailbox' => MailNotify::mask(", $controller);
     }
 
     public function test_second_notice_inside_the_window_is_coalesced_and_one_after_it_is_not(): void

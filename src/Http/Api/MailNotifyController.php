@@ -67,7 +67,7 @@ class MailNotifyController extends Controller
                 continue;
             }
 
-            $this->notifier->send($sub, MailNotify::topic($address), MailNotify::TITLE, MailNotify::body($address, $count), MailNotify::data($address));
+            $this->notifier->send($sub, MailNotify::topic($address), MailNotify::TITLE, MailNotify::body($count), MailNotify::data());
             $notified++;
         }
 

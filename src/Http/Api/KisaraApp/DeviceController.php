@@ -20,6 +20,9 @@ use Nawasara\AsnPortal\Support\KisaraAppIdentity;
  * Same shape as the citizen app's device endpoint, in a separate table. The
  * account is always the `sub` on the verified token, never from input (the session id likewise comes from the token's `sid`), and
  * the token is never echoed back. Logs carry only the last 8 characters.
+ * POST answers 403 `session_revoked` when the token's row was revoked under
+ * the same Keycloak session: an access token outliving its session cannot
+ * bring the device back.
  */
 class DeviceController extends Controller
 {
@@ -54,12 +57,27 @@ class DeviceController extends Controller
             KisaraAppDevice::cleanSessionId($claims['sid'] ?? null),
         );
 
-        Log::info('kisara_app.device.'.($result['outcome'] === KisaraAppDevice::MOVED ? 'moved' : 'registered'), [
+        $context = [
             'sub' => $sub,
             'outcome' => $result['outcome'],
             'platform' => $result['device']->platform,
             'token_tail' => KisaraAppDevice::mask($data['token']),
-        ]);
+        ];
+
+        if ($result['outcome'] === KisaraAppDevice::REVOKED) {
+            Log::warning('kisara_app.device.register_rejected', $context);
+
+            return response()->json([
+                'error' => ['code' => 'session_revoked', 'message' => 'Sesi ini sudah diakhiri. Silakan masuk kembali.'],
+            ], 403);
+        }
+
+        if ($result['outcome'] === KisaraAppDevice::MOVED) {
+            // The token now belongs to the caller only; the previous account stops receiving on it.
+            Log::warning('kisara_app.device.moved', $context);
+        } else {
+            Log::info('kisara_app.device.registered', $context);
+        }
 
         return response()->json(['data' => [
             'registered_at' => $result['device']->created_at?->toIso8601String(),

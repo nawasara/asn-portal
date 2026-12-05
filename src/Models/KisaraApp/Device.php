@@ -30,8 +30,13 @@ class Device extends Model
      * Register or refresh a token for an account.
      *
      * Moves the row when another account held the token (the phone changed
-     * hands), clears `revoked_at` (a fresh sign-in), overwrites `keycloak_session_id` with the current token's `sid`, and trims the account's
-     * oldest devices beyond MAX_PER_SUB. The row is locked while decided so
+     * hands; the token is unique, so it is never active for two accounts),
+     * clears `revoked_at` on a fresh sign-in, overwrites `keycloak_session_id`
+     * with the current token's `sid`, and trims the account's oldest devices
+     * beyond MAX_PER_SUB. A row revoked under the same `sid`, or re-registered
+     * by a token without one (session ended
+     * by the person or an admin, access token not yet expired) is left
+     * revoked and untouched: outcome REVOKED. The row is locked while decided so
      * two concurrent registrations of one token cannot both claim "created".
      *
      * @return array{device: self, outcome: string}
@@ -49,7 +54,18 @@ class Device extends Model
     private static function registerLocked(string $sub, string $nip, string $token, string $platform, ?int $appVersionCode, ?string $label, ?string $sessionId = null): array
     {
         $device = self::where('fcm_token', $token)->lockForUpdate()->first() ?? new self(['fcm_token' => $token]);
-        $outcome = KisaraAppDevice::outcome($device->exists ? $device->sub : null, $sub);
+        $outcome = KisaraAppDevice::outcome(
+            $device->exists ? $device->sub : null,
+            $sub,
+            $device->exists && $device->revoked_at !== null,
+            $device->exists ? $device->keycloak_session_id : null,
+            $sessionId,
+        );
+
+        if ($outcome === KisaraAppDevice::REVOKED) {
+            // Revoked with this very session: leave the row as it is.
+            return ['device' => $device, 'outcome' => $outcome];
+        }
 
         $device->fill([
             'sub' => $sub,

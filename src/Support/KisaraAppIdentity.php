@@ -39,6 +39,18 @@ final class KisaraAppIdentity
     }
 
     /**
+     * Whether /me must revoke every push device of the account: anyone not
+     * eligible (disabled account, not an ASN) must stop receiving notices.
+     * An account missing from the snapshot is eligible, so it keeps them.
+     *
+     * @param  array{eligible: bool, reason: ?string}  $decision
+     */
+    public static function revokesDevices(array $decision): bool
+    {
+        return ! $decision['eligible'];
+    }
+
+    /**
      * @param  array<string, mixed>  $claims
      * @return array{name: ?string, nip: ?string, opd: ?string, avatar_initials: string}
      */
