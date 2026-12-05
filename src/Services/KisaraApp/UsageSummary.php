@@ -15,6 +15,7 @@ use Nawasara\AsnPortal\Support\KisaraAppUsagePresenter;
  *    and `revoked_at` have no index and need none at this size.
  *  - notifications: range on `created_at` served by
  *    nawasara_kisara_app_notifications_created_index, then GROUP BY type.
+ *  - attendance interest: COUNT(*) of <= ~12k rows (one per ASN, FR-26).
  */
 class UsageSummary
 {
@@ -56,6 +57,8 @@ class UsageSummary
             ->map(fn ($row) => (array) $row)
             ->all();
 
-        return KisaraAppUsagePresenter::present((array) $devices, $activeAsn, $types) + ['generated_at' => now()->getTimestamp()];
+        $attendanceInterest = app(AttendanceInterest::class)->total();
+
+        return KisaraAppUsagePresenter::present((array) $devices, $activeAsn, $types, $attendanceInterest) + ['generated_at' => now()->getTimestamp()];
     }
 }

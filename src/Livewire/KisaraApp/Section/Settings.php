@@ -9,11 +9,13 @@ use Nawasara\AsnPortal\Support\KisaraAppSettingsRules as Rules;
 use Nawasara\AuthPrimitives\Traits\WithSudo;
 
 /**
- * Version gate and support link of the Kisara mobile app (FR-20).
+ * Version gate and support link of the Kisara mobile app (FR-20), and the
+ * attendance teaser switch (FR-26).
  *
  * Shows the effective value and where it comes from (database or env). A
  * save needs a reason, is audited by AppSettings::save, and raising the
- * minimum asks for sudo: it blocks every phone below that version.
+ * minimum asks for sudo: it blocks every phone below that version. The
+ * switch is saved on its own form with its own reason.
  */
 class Settings extends Component
 {
@@ -26,6 +28,10 @@ class Settings extends Component
     public string $supportUrl = '';
 
     public string $reason = '';
+
+    public bool $attendanceTeaser = false;
+
+    public string $teaserReason = '';
 
     public function mount(): void
     {
@@ -79,6 +85,31 @@ class Settings extends Component
             : 'Pengaturan aplikasi Kisara disimpan. Aplikasi memakainya dalam sekitar 1 menit.']);
     }
 
+    public function saveAttendanceTeaser(): void
+    {
+        $this->authorize('kisara-app.manage');
+
+        $error = Rules::validateReason($this->teaserReason);
+        if ($error !== null) {
+            $this->resetErrorBag('teaserReason');
+            $this->addError('teaserReason', $error);
+
+            return;
+        }
+
+        $changed = app(AppSettings::class)->saveAttendanceTeaser($this->attendanceTeaser, $this->teaserReason, auth()->id());
+
+        unset($this->current);
+        $this->resetErrorBag('teaserReason');
+        $this->teaserReason = '';
+        // Only the switch: unsaved edits in the version form stay as typed.
+        $this->attendanceTeaser = $this->current[Rules::ATTENDANCE_TEASER]['value'] === true;
+
+        $this->dispatch('toast', ['type' => $changed ? 'success' : 'info', 'message' => $changed
+            ? ($this->attendanceTeaser ? 'Ubin Presensi segera hadir dinyalakan.' : 'Ubin Presensi segera hadir dimatikan. Data minat tetap tersimpan.')
+            : 'Tidak ada perubahan.']);
+    }
+
     public function render()
     {
         return view('nawasara-asn-portal::livewire.pages.kisara-app.section.settings');
@@ -110,5 +141,6 @@ class Settings extends Component
         $this->minVersionCode = (string) $current[Rules::MIN_VERSION]['value'];
         $this->recommendedVersionCode = (string) $current[Rules::RECOMMENDED_VERSION]['value'];
         $this->supportUrl = (string) $current[Rules::SUPPORT_URL]['value'];
+        $this->attendanceTeaser = $current[Rules::ATTENDANCE_TEASER]['value'] === true;
     }
 }

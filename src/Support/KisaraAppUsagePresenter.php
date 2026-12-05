@@ -22,9 +22,10 @@ final class KisaraAppUsagePresenter
      * @param  array{total: int|string|null, active: int|string|null}  $devices  device counts (active = not revoked)
      * @param  int|string|null  $activeAsn  distinct sub seen within the window
      * @param  list<array{type: string, total: int|string, unread: int|string|null}>  $types  notifications in the window, per type
-     * @return array{devices: array{active: int, revoked: int, total: int}, active_asn: int, notifications: array{total: int, unread: int, unread_share: ?int, by_type: list<array{type: string, label: string, total: int, unread: int}>}}
+     * @param  int|string|null  $attendanceInterest  ASN who asked to hear when attendance is ready (FR-26), a total only
+     * @return array{devices: array{active: int, revoked: int, total: int}, active_asn: int, attendance_interest: int, notifications: array{total: int, unread: int, unread_share: ?int, by_type: list<array{type: string, label: string, total: int, unread: int}>}}
      */
-    public static function present(array $devices, int|string|null $activeAsn, array $types): array
+    public static function present(array $devices, int|string|null $activeAsn, array $types, int|string|null $attendanceInterest = 0): array
     {
         $total = (int) ($devices['total'] ?? 0);
         $active = min($total, (int) ($devices['active'] ?? 0));
@@ -47,6 +48,7 @@ final class KisaraAppUsagePresenter
         return [
             'devices' => ['active' => $active, 'revoked' => $total - $active, 'total' => $total],
             'active_asn' => (int) $activeAsn,
+            'attendance_interest' => (int) $attendanceInterest,
             'notifications' => [
                 'total' => $sent,
                 'unread' => $unread,

@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Nawasara\AsnPortal\Http\Api\KisaraApp\AttendanceInterestController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\DeviceController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\HomeController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\LauncherController;
@@ -34,6 +35,10 @@ Route::post('/notifications/{id}/ack', [NotificationController::class, 'ack'])->
 
 Route::get('/notification-preferences', [NotificationPreferenceController::class, 'show'])->name('notification-preferences.show');
 Route::patch('/notification-preferences', [NotificationPreferenceController::class, 'update'])->name('notification-preferences.update');
+
+// Attendance teaser (FR-26): 404 while the admin switch is off.
+Route::put('/teasers/attendance/interest', [AttendanceInterestController::class, 'store'])->name('teasers.attendance.interest.store');
+Route::delete('/teasers/attendance/interest', [AttendanceInterestController::class, 'destroy'])->name('teasers.attendance.interest.destroy');
 
 // GET /kisara-app/public/config is NOT here: it needs no token and lives in a
 // separate group in AsnPortalServiceProvider (routes/kisara-app-public.php).
