@@ -16,6 +16,8 @@ use Nawasara\AsnPortal\Support\KisaraAppPushPayload;
  *              the switch for that topic is on
  *   sendData() data-only push (nothing on screen, no inbox row), for things
  *              like `session.revoked`
+ *   broadcast() push only, to many accounts whose inbox rows the caller
+ *              wrote in bulk (announcements)
  *
  * Neither throws: the event that triggered a notification must not fail
  * because a push could not go out. Sends are synchronous and bounded by the
@@ -86,6 +88,90 @@ class KisaraAppNotifier
         } catch (\Throwable $e) {
             Log::error('kisara_app.notification.push_failed', ['type' => $type, 'error' => $e::class]);
         }
+    }
+
+    /**
+     * Push one message to many accounts at once, for a notice whose inbox
+     * rows the caller already wrote in bulk (announcements, FR-19). Two
+     * queries per call whatever the size (switches, devices), one push batch
+     * and so one started/completed log pair. Callers pass at most one batch
+     * of accounts (1000). Never throws.
+     *
+     * @param  list<string>  $subs
+     * @param  string  $id  push `id`; must be free of personal data, else the guard replaces it
+     */
+    public function broadcast(array $subs, string $topic, string $title, string $body, string $id): void
+    {
+        try {
+            $channel = NotificationTopics::channelFor($topic);
+            if ($channel === null || $subs === []) {
+                return;
+            }
+
+            $stored = NotificationPreference::query()
+                ->whereIn('sub', $subs)->where('key', $topic)
+                ->pluck('enabled', 'sub')->map(fn ($v) => (bool) $v)->all();
+
+            $devices = Device::query()
+                ->whereIn('sub', $subs)
+                ->whereNull('revoked_at')
+                ->orderByDesc('last_seen_at')->orderByDesc('id')
+                ->get(['sub', 'fcm_token'])
+                ->map(fn (Device $d) => ['sub' => (string) $d->sub, 'fcm_token' => (string) $d->fcm_token])
+                ->all();
+
+            $push = KisaraAppPushPayload::forNotification($topic, $title, $body, ['id' => $id], $id);
+            if ($push['scrubbed']) {
+                Log::warning('kisara_app.notification.personal_data_scrubbed', ['topic' => KisaraAppPushPayload::pushType($topic)]);
+            }
+
+            PushBatch::run(
+                $this->sender,
+                Log::channel(),
+                KisaraAppPushPayload::pushType($topic),
+                self::selectTokens($topic, $devices, $stored),
+                $push['title'],
+                $push['body'],
+                $push['data'],
+                $channel,
+                fn (string $token) => Device::where('fcm_token', $token)->delete(),
+            );
+        } catch (\Throwable $e) {
+            Log::error('kisara_app.notification.push_failed', ['topic' => KisaraAppPushPayload::pushType($topic), 'error' => $e::class]);
+        }
+    }
+
+    /**
+     * Pure. Tokens to push for a topic: devices (newest first) of accounts
+     * whose switch is on (no stored row = the topic default), at most
+     * KisaraAppDevice::MAX_PER_SUB per account. A topic without a channel
+     * gets none.
+     *
+     * @param  list<array{sub: string, fcm_token: string}>  $devices
+     * @param  array<string, bool>  $stored  sub => saved switch for this topic
+     * @return list<string>
+     */
+    public static function selectTokens(string $topic, array $devices, array $stored): array
+    {
+        if (NotificationTopics::channelFor($topic) === null) {
+            return [];
+        }
+
+        $tokens = [];
+        $perSub = [];
+        foreach ($devices as $device) {
+            $sub = $device['sub'];
+            if (! NotificationTopics::pushEnabled($topic, $stored[$sub] ?? null)) {
+                continue;
+            }
+            $perSub[$sub] = ($perSub[$sub] ?? 0) + 1;
+            if ($perSub[$sub] > KisaraAppDevice::MAX_PER_SUB) {
+                continue;
+            }
+            $tokens[] = $device['fcm_token'];
+        }
+
+        return $tokens;
     }
 
     /** @param array<string, string> $data */

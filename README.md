@@ -273,6 +273,22 @@ Menambah atau mengubah isi menu: panel **Katalog Aplikasi** → Ubah/Tambah → 
 
 `/nawasara-asn-portal/kisara-app`, izin `kisara-app.manage`. Mengatur `min_version_code`, `recommended_version_code`, dan `support_url` yang dibaca `/me` dan `/kisara-app/public/config`. Urutan nilai: tabel `nawasara_kisara_app_settings` dulu, lalu config/env (bawaan). Cache 60 detik, dibuang saat simpan. Simpan wajib beralasan (maks 200 karakter), versi disarankan tidak boleh di bawah minimum, tautan harus https, menaikkan minimum meminta sudo. Tiap perubahan masuk activity log `kisara-app-settings` (siapa, lama menjadi baru, alasan). Bagian Pemakaian Aplikasi menampilkan angka gabungan saja (HP aktif dan dicabut, ASN aktif 30 hari, kabar 7 hari per jenis dan porsi belum dibuka), cache 10 menit, tanpa daftar per ASN.
 
+#### Pengumuman (FR-19)
+
+Bagian **Pengumuman** di halaman yang sama (izin sama). Admin menulis judul (maks 60 karakter, tanpa `@` atau 18 digit karena ikut tampil di push) dan isi (maks 500), lalu memilih sasaran:
+
+- **Semua ASN**: akun aktif cermin Keycloak (`nawasara_keycloak_users`, `enabled`) yang username-nya NIP 18 digit, sekitar 12 rb.
+- **OPD tertentu**: akun di atas yang profil SIMAS-nya (`nawasara_registry_simas_profiles`, status `ok`) berada di OPD itu. Butuh paket Registry; tanpa Registry pilihan ini tidak muncul.
+- **PIC layanan**: pengguna yang PIC (peran apa pun) dari aset Registry aktif, aturan sama dengan `is_pic` di `/me`. Butuh Registry.
+
+Formulir menampilkan perkiraan jumlah penerima dan meminta centang "push yang sudah tampil tidak dapat ditarik". Kirim hanya mencatat baris `nawasara_kisara_app_announcements` (status `queued`) dan menaruh langkah pertama `SendAnnouncementJob` di antrean; tidak ada penulisan kotak di dalam request.
+
+Pengiriman berjalan **satu kumpulan per eksekusi job**, karena antrean produksi mengambil ulang job setelah 90 detik (`retry_after`) walau job itu masih jalan. Tiap `SendAnnouncementJob` (batas 55 detik, 3 percobaan, jeda 10 dan 30 detik, unik per pengumuman dan kursor) membaca 1000 akun berikutnya sesudah kursornya, lalu di bawah kunci baris pengumuman memeriksa bahwa kursor tersimpan masih kursor job itu, menulis baris kotak (`type` `announcement`, `data.id` = id pengumuman, kolom `announcement_id`) dan memajukan kursor serta jumlah penerima dalam satu transaksi, kemudian menaruh job untuk kursor berikutnya. Eksekusi ganda atau yang diambil ulang untuk kursor yang sama tidak menulis baris apa pun; ia hanya memastikan langkah untuk kursor sekarang ada (dibuang kunci unik bila langkah itu sudah antre atau berjalan, sekaligus menyambung rantai yang terputus karena worker mati). Kunci unik job butuh penyimpanan cache bersama (Redis atau database), seperti semua `ShouldBeUnique`. Halaman kosong menandai selesai: status `sent`. Push dikirim terpisah oleh `PushAnnouncementJob` per 10 akun (batas 55 detik, **tidak pernah diulang**) ke HP aktif yang sakelar `announcement`-nya menyala (kanal Android `announcements`); pengumuman yang sudah ditarik tidak di-push lagi. Push hanya membawa judul dan teks tetap "Pengumuman baru dari Diskominfo. Buka aplikasi Kisara untuk membacanya."; isi yang diketik admin tidak pernah lewat FCM dan dibaca dari `/notifications`. Log: `kisara_app.announcement.send.started` (sekali, saat `queued` menjadi `sending`), `.completed` (sekali, `count` total dan `duration_ms` sejak mulai), `.failed` (`cursor`, `count`, `error`) per eksekusi yang gagal, `.step_skipped` untuk eksekusi ganda, `.given_up` setelah 3 percobaan, plus `kisara_app.push.*` per job push. Setelah semua percobaan habis status menjadi `failed` (kotak yang sudah terisi tetap; belum ada tombol kirim ulang, yang tersedia Tarik). Push paling banyak sekali: job push dibuat sesudah kumpulan tersimpan, jadi worker yang mati di antara keduanya meninggalkan kumpulan itu di kotak tanpa push, dan job push yang melewati 55 detik (FCM sangat lambat) menghentikan sisa push-nya (`kisara_app.announcement.push.failed`). Tidak ada syarat khusus pada konfigurasi antrean.
+
+**Tarik** (menu baris) wajib beralasan (maks 200) dan meminta sudo. Status menjadi `withdrawn` di bawah kunci baris, jadi kumpulan yang sedang dikirim berhenti; `WithdrawAnnouncementJob` menghapus 1000 baris kotak per eksekusi (batas 55 detik, unik per langkah) lalu menaruh langkah berikutnya selama kumpulannya penuh (`kisara_app.announcement.withdraw.started/completed/failed`, `removed` total dan `duration_ms` di langkah terakhir; setelah 3 percobaan gagal `kisara_app.announcement.withdraw.given_up` dengan `rows_left`). Push yang sudah tampil di HP tidak dapat ditarik, dan formulir serta jendela tarik menyebutkannya.
+
+Audit: activity log `kisara-app-announcements`, penyebab = admin. Peristiwa `queued` (siapa, sasaran, OPD), `completed` dan `failed` (jumlah penerima), `withdrawn` (siapa, sasaran, jumlah, alasan). Isi pengumuman tidak masuk audit; ia tetap di baris pengumuman.
+
 ### Akses Layanan Kisara (server layanan Kisara: Kisara Mail)
 
 Prefix `/api/v1/kisara`. Middleware: `api.auth` (token `nws_` milik server layanan) → `scope:asn-portal.access.read` → `api.log` → 600/menit per IP (`ASN_PORTAL_ACCESS_RATE_PER_MINUTE`). Scope sendiri, terpisah dari menu 9 titik: token menu tidak bisa bertanya soal akses, dan sebaliknya.
@@ -418,7 +434,7 @@ offline (`KeycloakDirectory::sessions`, per klien di
 
 | `asn-portal.access.view` | halaman **Akses Layanan Kisara** (`/nawasara-asn-portal/access`) |
 | `asn-portal.access.manage` | menambah, mengubah, menonaktifkan, menghapus (sudo) akses; kill switch (sudo) dan "buka untuk semua" per layanan |
-| `kisara-app.manage` | halaman **Aplikasi Kisara** (`/nawasara-asn-portal/kisara-app`): versi minimum dan disarankan, tautan bantuan, ringkasan pemakaian aplikasi. Jalankan ulang `PermissionSeeder` setelah deploy |
+| `kisara-app.manage` | halaman **Aplikasi Kisara** (`/nawasara-asn-portal/kisara-app`): versi minimum dan disarankan, tautan bantuan, pengumuman (kirim dan tarik), ringkasan pemakaian aplikasi. Jalankan ulang `PermissionSeeder` setelah deploy |
 
 - `asn-portal.usage.view`: halaman **Pemakaian Email** (`/nawasara-asn-portal/usage`): pembukaan mailbox per minggu per jalur (Roundcube lewat Akun Kisara vs Kisara Mail) dan ASN unik, untuk memutuskan kapan Kisara Mail dapat menggantikan Roundcube (FR-25 Kisara Mail).
 
