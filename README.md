@@ -60,7 +60,7 @@ ASN_PORTAL_MAIL_KC_CLIENT=kisara-mail
 # client aplikasi Kisara Mobile; kosong = rute /kisara-app/* menolak semua (juga daftarkan di NAWASARA_STAFF_KC_CLIENTS)
 KISARA_APP_KC_CLIENT=kisara-android
 KISARA_APP_RATE_PER_MINUTE=120    # per sub, bawaan 120
-KISARA_APP_MIN_VERSION_CODE=0          # versi minimum (version code Android); 0 = tanpa batas
+KISARA_APP_MIN_VERSION_CODE=0          # versi minimum (version code Android); 0 = tanpa batas. Hanya bawaan: nilai dari halaman Aplikasi Kisara (tabel nawasara_kisara_app_settings) didahulukan
 KISARA_APP_NOTIFICATION_RETENTION_DAYS=30  # lama kabar disimpan (hari); penjadwal harian 03:50 WIB menghapus yang lebih lama, per 1000 baris
 KISARA_APP_RECOMMENDED_VERSION_CODE=0  # versi yang disarankan; 0 = tanpa kartu pembaruan
 KISARA_APP_SUPPORT_URL=https://rakaca.ponorogo.go.id   # tautan bantuan untuk layar versi/galat (bawaan)
@@ -266,6 +266,10 @@ Prefix **`/api/v1/kisara`** (bukan `/asn-portal`). Middleware: `api.auth` (token
 
 Menambah atau mengubah isi menu: panel **Katalog Aplikasi** → Ubah/Tambah → bagian "Menu 9 titik Kisara" (Bagian, Untuk, Label Menu, Kunci Ikon, Urutan Menu). Aplikasi yang hanya untuk menu dibuat dengan "Tampil di Portal ASN" dimatikan.
 
+### Halaman Aplikasi Kisara (panel Nawasara)
+
+`/nawasara-asn-portal/kisara-app`, izin `kisara-app.manage`. Mengatur `min_version_code`, `recommended_version_code`, dan `support_url` yang dibaca `/me` dan `/kisara-app/public/config`. Urutan nilai: tabel `nawasara_kisara_app_settings` dulu, lalu config/env (bawaan). Cache 60 detik, dibuang saat simpan. Simpan wajib beralasan (maks 200 karakter), versi disarankan tidak boleh di bawah minimum, tautan harus https, menaikkan minimum meminta sudo. Tiap perubahan masuk activity log `kisara-app-settings` (siapa, lama menjadi baru, alasan). Bagian Pemakaian Aplikasi menampilkan angka gabungan saja (HP aktif dan dicabut, ASN aktif 30 hari, kabar 7 hari per jenis dan porsi belum dibuka), cache 10 menit, tanpa daftar per ASN.
+
 ### Akses Layanan Kisara (server layanan Kisara: Kisara Mail)
 
 Prefix `/api/v1/kisara`. Middleware: `api.auth` (token `nws_` milik server layanan) → `scope:asn-portal.access.read` → `api.log` → 600/menit per IP (`ASN_PORTAL_ACCESS_RATE_PER_MINUTE`). Scope sendiri, terpisah dari menu 9 titik: token menu tidak bisa bertanya soal akses, dan sebaliknya.
@@ -411,6 +415,7 @@ offline (`KeycloakDirectory::sessions`, per klien di
 
 | `asn-portal.access.view` | halaman **Akses Layanan Kisara** (`/nawasara-asn-portal/access`) |
 | `asn-portal.access.manage` | menambah, mengubah, menonaktifkan, menghapus (sudo) akses; kill switch (sudo) dan "buka untuk semua" per layanan |
+| `kisara-app.manage` | halaman **Aplikasi Kisara** (`/nawasara-asn-portal/kisara-app`): versi minimum dan disarankan, tautan bantuan, ringkasan pemakaian aplikasi. Jalankan ulang `PermissionSeeder` setelah deploy |
 
 - `asn-portal.usage.view`: halaman **Pemakaian Email** (`/nawasara-asn-portal/usage`): pembukaan mailbox per minggu per jalur (Roundcube lewat Akun Kisara vs Kisara Mail) dan ASN unik, untuk memutuskan kapan Kisara Mail dapat menggantikan Roundcube (FR-25 Kisara Mail).
 

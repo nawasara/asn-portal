@@ -1,0 +1,134 @@
+<?php
+
+namespace Nawasara\AsnPortal\Services\KisaraApp;
+
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Nawasara\AsnPortal\Support\KisaraAppSettingsRules as Rules;
+
+/**
+ * Effective Kisara app settings: database row first, config/env second.
+ *
+ * Reads are cached for CACHE_TTL seconds and dropped on save, so /me and
+ * /public/config do not hit the table on every call. Writes go through
+ * save(), which audits every change in the activity log in the same
+ * transaction: no audit row, no change.
+ */
+class AppSettings
+{
+    public const TABLE = 'nawasara_kisara_app_settings';
+
+    public const CACHE_KEY = 'nawasara-asn-portal:kisara-app-settings';
+
+    public const CACHE_TTL = 60;
+
+    public const LOG_NAME = 'kisara-app-settings';
+
+    /** @return array<string, array{value: int|string, source: string}> */
+    public function all(): array
+    {
+        return Rules::resolve($this->stored(), (array) config('nawasara-asn-portal.kisara_app', []));
+    }
+
+    public function minVersionCode(): int
+    {
+        return (int) $this->all()[Rules::MIN_VERSION]['value'];
+    }
+
+    public function recommendedVersionCode(): int
+    {
+        return (int) $this->all()[Rules::RECOMMENDED_VERSION]['value'];
+    }
+
+    public function supportUrl(): string
+    {
+        return (string) $this->all()[Rules::SUPPORT_URL]['value'];
+    }
+
+    /**
+     * Save the three values. Only values that differ from the current
+     * effective value are written (an unchanged one keeps its source).
+     *
+     * @param  array<string, mixed>  $input  keyed by Rules::KEYS, already validated
+     * @return array<string, array{old: int|string, new: int|string}> what changed
+     *
+     * @throws \InvalidArgumentException when the input does not pass the rules
+     */
+    public function save(array $input, string $reason, ?int $userId): array
+    {
+        if (Rules::validate($input, $reason) !== []) {
+            throw new \InvalidArgumentException('Kisara app settings failed validation.');
+        }
+
+        $current = $this->all();
+        $new = [
+            Rules::MIN_VERSION => Rules::parseVersion($input[Rules::MIN_VERSION]),
+            Rules::RECOMMENDED_VERSION => Rules::parseVersion($input[Rules::RECOMMENDED_VERSION]),
+            Rules::SUPPORT_URL => (string) $input[Rules::SUPPORT_URL],
+        ];
+
+        $changes = [];
+        foreach ($new as $key => $value) {
+            if ($current[$key]['value'] !== $value) {
+                $changes[$key] = ['old' => $current[$key]['value'], 'new' => $value];
+            }
+        }
+
+        if ($changes === []) {
+            return [];
+        }
+
+        $started = hrtime(true);
+        Log::info('kisara_app.settings update started', ['keys' => array_keys($changes), 'user_id' => $userId]);
+
+        try {
+            // Forgotten on both sides of the write, like KisaraAccess::setFlag.
+            Cache::forget(self::CACHE_KEY);
+            DB::transaction(function () use ($changes, $new, $reason, $userId) {
+                foreach ($changes as $key => $_) {
+                    $now = now();
+                    DB::table(self::TABLE)->upsert(
+                        [['key' => $key, 'value' => (string) $new[$key], 'updated_by' => $userId, 'created_at' => $now, 'updated_at' => $now]],
+                        ['key'],
+                        ['value', 'updated_by', 'updated_at'],
+                    );
+                }
+
+                // Not swallowed: a change without its audit row is not allowed.
+                activity(self::LOG_NAME)
+                    ->causedBy($userId ? \Illuminate\Support\Facades\Auth::user() : null)
+                    ->event('updated')
+                    ->withProperties(['changes' => $changes, 'reason' => trim($reason)])
+                    ->log('Pengaturan aplikasi Kisara diubah');
+            });
+        } catch (\Throwable $e) {
+            Log::error('kisara_app.settings update failed', ['error' => $e::class, 'user_id' => $userId]);
+            throw $e;
+        } finally {
+            Cache::forget(self::CACHE_KEY);
+        }
+
+        Log::info('kisara_app.settings update completed', [
+            'keys' => array_keys($changes),
+            'user_id' => $userId,
+            'duration_ms' => (int) ((hrtime(true) - $started) / 1e6),
+        ]);
+
+        return $changes;
+    }
+
+    /** @return array<string, string|null> */
+    private function stored(): array
+    {
+        try {
+            return Cache::remember(self::CACHE_KEY, self::CACHE_TTL, fn () => DB::table(self::TABLE)->pluck('value', 'key')->all());
+        } catch (\Throwable $e) {
+            // Table missing (migration not run yet) or DB down: the app must
+            // still get its config default rather than a 500 on /me.
+            Log::warning('kisara_app.settings read failed, using config', ['error' => $e::class]);
+
+            return [];
+        }
+    }
+}

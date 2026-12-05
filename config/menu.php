@@ -64,6 +64,18 @@ return [
                 'navigate' => true,
             ],
             [
+                'section' => 'Aplikasi Kisara',
+                'icon' => 'lucide-smartphone',
+                'permission' => 'kisara-app.manage',
+            ],
+            [
+                'label' => 'Aplikasi Kisara',
+                'icon' => 'lucide-smartphone',
+                'url' => url($prefix.'/kisara-app'),
+                'permission' => 'kisara-app.manage',
+                'navigate' => true,
+            ],
+            [
                 'section' => 'Pemantauan',
                 'icon' => 'lucide-chart-column',
                 'permission' => 'asn-portal.usage.view',

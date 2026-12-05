@@ -29,6 +29,11 @@ class PermissionSeeder extends Seeder
             // per-app kill switch / open-to-all.
             'asn-portal.access.view',
             'asn-portal.access.manage',
+
+            // Aplikasi Kisara: minimum/recommended version, support link and
+            // the usage summary of the mobile app. One permission: the page
+            // is small and its only action changes what every phone may run.
+            'kisara-app.manage',
         ];
 
         foreach ($permissions as $permission) {

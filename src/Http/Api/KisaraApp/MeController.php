@@ -6,6 +6,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Log;
+use Nawasara\AsnPortal\Services\KisaraApp\AppSettings;
 use Nawasara\AsnPortal\Services\KisaraApp\ModuleAccess;
 use Nawasara\AsnPortal\Support\KisaraAppIdentity;
 use Nawasara\Keycloak\Models\KeycloakUser;
@@ -20,7 +21,7 @@ use Nawasara\Keycloak\Models\KeycloakUser;
  */
 class MeController extends Controller
 {
-    public function __construct(private readonly ModuleAccess $modules) {}
+    public function __construct(private readonly ModuleAccess $modules, private readonly AppSettings $settings) {}
 
     public function __invoke(Request $request): JsonResponse
     {
@@ -42,8 +43,8 @@ class MeController extends Controller
         $data = KisaraAppIdentity::present($claims, $this->opd($nip)) + [
             'is_pic' => $this->isPic((string) ($claims['sub'] ?? '')),
             'modules' => $this->modules->forNip($nip),
-            'min_version_code' => ModuleAccess::versionCode(config('nawasara-asn-portal.kisara_app.min_version_code')),
-            'recommended_version_code' => ModuleAccess::versionCode(config('nawasara-asn-portal.kisara_app.recommended_version_code')),
+            'min_version_code' => $this->settings->minVersionCode(),
+            'recommended_version_code' => $this->settings->recommendedVersionCode(),
         ];
 
         return response()->json(['data' => $data]);
