@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Log;
 use Nawasara\AsnPortal\Models\KisaraApp\Notification;
 use Nawasara\AsnPortal\Services\KisaraApp\KisaraAppNotifier;
 use Nawasara\AsnPortal\Services\KisaraApp\NotificationTopics;
+use Nawasara\AsnPortal\Support\KisaraAppSecurityAck;
 
 /**
  * The signed-in ASN's inbox. Same shape as the citizen inbox.
@@ -16,6 +17,7 @@ use Nawasara\AsnPortal\Services\KisaraApp\NotificationTopics;
  *   GET   /api/v1/kisara-app/notifications?page=1
  *   PATCH /api/v1/kisara-app/notifications/{id}/read
  *   PATCH /api/v1/kisara-app/notifications/read-all
+ *   POST  /api/v1/kisara-app/notifications/{id}/ack   {answer: mine|not_mine}, security notices only
  *   POST  /api/v1/kisara-app/notifications/test   (one push to the caller's own phones)
  *
  * The inbox fills whatever the push switches say. Every query is scoped to
@@ -68,6 +70,61 @@ class NotificationController extends Controller
         return response()->json(['data' => $this->present($notification)]);
     }
 
+    /**
+     * The ASN's answer to a security notice ("Ini saya" / "Bukan saya").
+     * A later answer replaces the earlier one (a person may change their
+     * mind after checking); acking also marks the entry read. 404 for an id
+     * that is not the caller's, 422 `not_security` for other types.
+     */
+    public function ack(Request $request, string $id): JsonResponse
+    {
+        $sub = $this->sub($request);
+
+        // Body is checked before the lookup, so a bad body gets 422 even for an unknown id.
+        if (($error = KisaraAppSecurityAck::validate($request->json()->all())) !== null) {
+            Log::info('kisara_app.notification.ack_rejected', ['sub' => $sub, 'code' => $error['code']]);
+
+            return response()->json(['error' => $error], 422);
+        }
+
+        $notification = Notification::query()->inboxOf($sub)->find($id);
+
+        if (! $notification) {
+            Log::info('kisara_app.notification.ack_rejected', ['sub' => $sub, 'code' => 'not_found']);
+
+            return response()->json([
+                'error' => ['code' => 'not_found', 'message' => 'Kabar tidak ditemukan.'],
+            ], 404);
+        }
+
+        if (! KisaraAppSecurityAck::ackable($notification->type)) {
+            Log::info('kisara_app.notification.ack_rejected', ['sub' => $sub, 'code' => 'not_security']);
+
+            return response()->json([
+                'error' => ['code' => 'not_security', 'message' => 'Hanya kabar keamanan yang dapat dijawab.'],
+            ], 422);
+        }
+
+        $previous = $notification->ack_answer;
+        $answer = (string) $request->json('answer');
+
+        $notification->forceFill([
+            'acked_at' => now(),
+            'ack_answer' => $answer,
+            'read_at' => $notification->read_at ?? now(),
+        ])->save();
+
+        Log::info('kisara_app.notification.acked', [
+            'sub' => $sub,
+            'notification_id' => $notification->id,
+            'type' => $notification->type,
+            'answer' => $answer,
+            'previous_answer' => $previous,
+        ]);
+
+        return response()->json(['data' => $this->present($notification)]);
+    }
+
     public function markAllRead(Request $request): JsonResponse
     {
         $sub = $this->sub($request);
@@ -111,6 +168,8 @@ class NotificationController extends Controller
             'body' => $n->body,
             'data' => $n->data ?? (object) [],
             'read_at' => $n->read_at?->toIso8601String(),
+            'acked_at' => $n->acked_at?->toIso8601String(),
+            'ack_answer' => $n->ack_answer,
             'created_at' => $n->created_at?->toIso8601String(),
         ];
     }

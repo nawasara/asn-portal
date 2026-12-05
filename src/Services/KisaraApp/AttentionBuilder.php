@@ -37,7 +37,7 @@ class AttentionBuilder
     /** A VPN account counts as expiring this many days before its end. */
     public const VPN_WARN_DAYS = 14;
 
-    /** A new-login notice that is still unread counts for this many days. */
+    /** A new-login notice without an ack answer counts for this many days. */
     public const NOTICE_WINDOW_DAYS = 7;
 
     private const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -60,7 +60,7 @@ class AttentionBuilder
      *
      * @param  array{passkeys: int, authenticators: int}|null  $security  counts from CredentialSummary::summarize
      * @param  list<array{days_left: ?int, expires_at: ?string}>|null  $vpn  the caller's live VPN accounts
-     * @param  int|null  $notices  unread, recent security.new_login notices
+     * @param  int|null  $notices  recent security.new_login notices without an ack answer
      * @param  int|null  $picAlerts  open PIC alerts
      * @return list<array{kind: string, title: string, body: string, action: array{route: string, label: string}}>
      */
@@ -192,15 +192,16 @@ class AttentionBuilder
     }
 
     /**
-     * No acknowledgement column exists yet, so a recent new-login notice
-     * that is still unread counts as not acted on.
+     * A recent new-login notice the ASN has not answered ("Ini saya" /
+     * "Bukan saya", POST /notifications/{id}/ack). Reading it is not enough:
+     * the point is that someone decided whether the sign-in was theirs.
      */
     private function unacknowledgedNotices(string $sub): int
     {
         return Notification::query()
             ->inboxOf($sub)
             ->where('type', 'security.new_login')
-            ->whereNull('read_at')
+            ->whereNull('acked_at')
             ->where('created_at', '>=', now()->subDays(self::NOTICE_WINDOW_DAYS))
             ->count();
     }

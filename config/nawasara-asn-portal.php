@@ -48,6 +48,17 @@ return [
         'notifications' => [
             'retention_days' => (int) env('KISARA_APP_NOTIFICATION_RETENTION_DAYS', 30),
         ],
+        // New sign-in detector (FR-14, D-08 a): reads realm LOGIN events every
+        // 30 seconds and notifies on a (client, network) unseen for window_days.
+        'new_login' => [
+            'enabled' => (bool) env('KISARA_APP_NEW_LOGIN_ENABLED', true),
+            // Secret for hashing network prefixes. Empty = APP_KEY. Changing it
+            // forgets every known network (one wave of notices).
+            'salt' => env('KISARA_APP_NEW_LOGIN_SALT', ''),
+            'window_days' => (int) env('KISARA_APP_NEW_LOGIN_WINDOW_DAYS', 90),
+            'page_size' => (int) env('KISARA_APP_NEW_LOGIN_PAGE_SIZE', 100),
+            'max_events_per_run' => (int) env('KISARA_APP_NEW_LOGIN_MAX_PER_RUN', 500),
+        ],
     ],
 
     /*

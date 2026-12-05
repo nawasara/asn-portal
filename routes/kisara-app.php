@@ -30,6 +30,7 @@ Route::post('/notifications/test', [NotificationController::class, 'test'])
     ->name('notifications.test');
 Route::patch('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
 Route::patch('/notifications/{id}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
+Route::post('/notifications/{id}/ack', [NotificationController::class, 'ack'])->name('notifications.ack');
 
 Route::get('/notification-preferences', [NotificationPreferenceController::class, 'show'])->name('notification-preferences.show');
 Route::patch('/notification-preferences', [NotificationPreferenceController::class, 'update'])->name('notification-preferences.update');

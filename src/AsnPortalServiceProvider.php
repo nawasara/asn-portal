@@ -357,6 +357,23 @@ class AsnPortalServiceProvider extends ServiceProvider
                 ->timezone('Asia/Jakarta')
                 ->withoutOverlapping(30);
 
+            // New sign-in detector (FR-14, D-08 a). Sub-minute: schedule:run
+            // stays alive for the minute and fires it twice. The lock expires
+            // after 2 minutes so a crashed run cannot block it for long.
+            $this->app->make(Schedule::class)
+                ->call(fn () => app(\Nawasara\AsnPortal\Services\KisaraApp\NewLoginDetector::class)->run())
+                ->name('nawasara-asn-portal:kisara-app-new-login')
+                ->everyThirtySeconds()
+                ->withoutOverlapping(2);
+
+            // Known sign-ins not seen for window_days (90) are forgotten.
+            $this->app->make(Schedule::class)
+                ->call(fn () => app(\Nawasara\AsnPortal\Services\KisaraApp\KnownLoginCleanup::class)->run())
+                ->name('nawasara-asn-portal:prune-kisara-app-known-logins')
+                ->dailyAt('03:55')
+                ->timezone('Asia/Jakarta')
+                ->withoutOverlapping(30);
+
             // Kisara Mail health; does nothing until KISARA_MAIL_METRICS_URL is set.
             $this->app->make(Schedule::class)
                 ->call(fn () => app(\Nawasara\AsnPortal\Services\KisaraMailHealth::class)->check())
