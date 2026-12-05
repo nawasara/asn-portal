@@ -197,13 +197,14 @@ Prefiks `/api/v1/kisara-app/public`, hanya batas per IP (`KISARA_APP_PUBLIC_RATE
 
 ### Kisara Mail antarserver (token `nws_`)
 
-Prefiks `/mail-service`, middleware `api.auth` + scope per rute (**`asn-portal.mail.holdings`** untuk `/holdings` dan `/pgp-revoked`, **`asn-portal.mail.notify`** untuk `/notify`; token khusus server Kisara Mail, IP diizinkan hanya LXC 143), 30/menit. Token dengan satu scope tidak dapat memakai rute scope lain (403).
+Prefiks `/mail-service`, middleware `api.auth` + scope per rute (**`asn-portal.mail.holdings`** untuk `/holdings` dan `/pgp-revoked`, **`asn-portal.mail.notify`** untuk `/notify` dan `/app-watch-list`; token khusus server Kisara Mail, IP diizinkan hanya LXC 143), 30/menit. Token dengan satu scope tidak dapat memakai rute scope lain (403).
 
 | Metode | Path | Isi |
 |---|---|---|
 | POST | `/mail-service/holdings` | `{checks: [{sub, nip?, mailbox}]}` (maks 200) → `{data: [{sub, mailbox, held}]}` |
 | POST | `/mail-service/pgp-revoked` | `{mailbox, sub, fingerprint?}` → 204; salinan kunci PGP seseorang yang tak lagi memegang mailbox dihapus Kisara Mail, dicatat atas `sub` orang itu agar pemegang lain tahu |
 | POST | `/mail-service/notify` | `{mailbox, count}` (`mailbox` alamat email, `count` bilangan bulat 1 sampai 1000) → 202 `{data:{notified:n}}`; 404 `unknown_mailbox` bila tak ada pemegang maupun entri registry; 422 `validation_failed` |
+| GET | `/mail-service/app-watch-list` | scope `asn-portal.mail.notify` (token sama dengan `/notify`) → `{data:{mailboxes:[alamat,...], generated_at}}`: mailbox **pribadi** (tertaut ke satu NIP di cPanel, bukan aset `email` registry) yang pemiliknya punya HP Kisara aktif dan sakelar `mail.new:<alamat>`-nya tidak mati. Mailbox bersama tidak pernah dimuat: Kisara Mail hanya masuk ke mailbox bersama bila sesi pemegangnya sudah membukanya (jejak pembukaan), dan pemakai aplikasi saja tak punya sesi itu. Hanya alamat: tanpa `sub`, NIP, atau nama. Di-cache 60 detik. Dipakai watcher agar ASN yang hanya memakai aplikasi tetap dapat kabar email baru; 503 `watch_list_unavailable` bila gagal dibaca |
 
 `/notify` mengirim kabar `mail.new:<alamat>` (judul "Email baru", isi "N email baru di <alamat>", data `{type:"mail", id:<alamat>}`) ke tiap pemegang mailbox yang punya HP aktif; sakelar per mailbox milik pengguna tetap berlaku. Tanpa subjek, pengirim, atau id pesan. Pemegang dicari dari tautan cPanel (NIP lewat baris perangkat) dan penugasan PIC registry. Pasangan (pemegang, mailbox) yang sudah diberi kabar kurang dari 5 menit lalu **digabung**: tidak ada push atau baris kotak baru, dihitung di `coalesced` (jendela di cache lewat `Cache::add`, kunci berupa hash). `notified` hanya menghitung pemegang yang diberi kabar. Log `kisara_app.mail_notify` memuat domain mailbox saja (bukan alamat penuh), `holders`, `notified`, `coalesced`, `duration_ms`.
 
