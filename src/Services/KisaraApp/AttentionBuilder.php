@@ -19,8 +19,8 @@ use Nawasara\AsnPortal\Support\CredentialSummary;
  * {kind, title, body, action: {route, label}}. Titles and bodies are
  * Indonesian UI text; routes are app routes, not URLs.
  *
- * Open PIC alerts (`pic_alert_open`) are not produced yet: this package has
- * no cheap read of them. The kind stays in the contract for when it does.
+ * Open PIC alerts (`pic_alert_open`) come from PicAlertListener::openCountFor
+ * (firing uptime alerts on the caller's sites).
  */
 class AttentionBuilder
 {
@@ -42,7 +42,10 @@ class AttentionBuilder
 
     private const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
-    public function __construct(private readonly KeycloakDirectory $directory) {}
+    public function __construct(
+        private readonly KeycloakDirectory $directory,
+        private readonly PicAlertListener $picAlerts,
+    ) {}
 
     /** @return list<array{kind: string, title: string, body: string, action: array{route: string, label: string}}> */
     public function forUser(string $sub): array
@@ -51,7 +54,7 @@ class AttentionBuilder
             $this->gather('credentials', fn () => $this->securitySummary($sub)),
             $this->gather('vpn', fn () => $this->vpnAccounts($sub)),
             $this->gather('notices', fn () => $this->unacknowledgedNotices($sub)),
-            null,
+            $this->gather('pic_alerts', fn () => $this->picAlerts->openCountFor($sub)),
         );
     }
 
