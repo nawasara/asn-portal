@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Nawasara\AsnPortal\Http\Api\MailAppWatchListController;
 use Nawasara\AsnPortal\Http\Api\MailNotifyController;
 use Nawasara\AsnPortal\Http\Api\MailServiceController;
 
@@ -18,3 +19,4 @@ use Nawasara\AsnPortal\Http\Api\MailServiceController;
 Route::post('/holdings', [MailServiceController::class, 'holdings'])->middleware('scope:asn-portal.mail.holdings')->name('holdings');
 Route::post('/pgp-revoked', [MailServiceController::class, 'pgpRevoked'])->middleware('scope:asn-portal.mail.holdings')->name('pgp-revoked');
 Route::post('/notify', MailNotifyController::class)->middleware('scope:asn-portal.mail.notify')->name('notify');
+Route::get('/app-watch-list', MailAppWatchListController::class)->middleware('scope:asn-portal.mail.notify')->name('app-watch-list');
