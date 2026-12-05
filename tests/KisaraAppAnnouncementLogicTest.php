@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace Nawasara\AsnPortal\Tests;
 
-use Nawasara\AsnPortal\Services\KisaraApp\AnnouncementFanOut;
 use Nawasara\AsnPortal\Services\KisaraApp\KisaraAppNotifier;
 use Nawasara\AsnPortal\Support\KisaraAppAnnouncement as Rules;
 use Nawasara\AsnPortal\Support\KisaraAppPushPayload;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\AbstractLogger;
 
 /**
  * Announcements from the admin (FR-19): input rules, inbox rows, who gets a
- * push, the batched fan-out loop and its log lines, and the permission gate
- * on every Livewire entry point.
+ * push, the one-batch-per-execution decisions of the send and withdraw
+ * jobs, job timeouts, and the permission gate on every Livewire entry point.
  */
 class KisaraAppAnnouncementLogicTest extends TestCase
 {
@@ -165,143 +163,87 @@ class KisaraAppAnnouncementLogicTest extends TestCase
         $this->assertSame([], KisaraAppNotifier::selectTokens('made.up', [['sub' => 'a', 'fcm_token' => 't']], []));
     }
 
-    // ---- fan-out ----------------------------------------------------------
+    // ---- one batch per job execution ----------------------------------------
 
-    /** @param list<list<string>> $chunks */
-    private function chunker(array $chunks): callable
+    public function test_a_step_runs_only_for_its_own_cursor_while_the_announcement_is_live(): void
     {
-        return function (int $after) use ($chunks) {
-            // Cursor = 1-based index of the last chunk handed out.
-            return $chunks[$after] ?? null ? ['cursor' => $after + 1, 'subs' => $chunks[$after]] : null;
-        };
+        $this->assertSame(Rules::STEP_RUN, Rules::gate(Rules::STATUS_QUEUED, 0, 0));
+        $this->assertSame(Rules::STEP_RUN, Rules::gate(Rules::STATUS_SENDING, 1000, 1000));
     }
 
-    public function test_fan_out_stores_and_pushes_every_batch_and_logs_the_lifecycle(): void
+    public function test_a_step_behind_the_stored_cursor_is_stale(): void
     {
-        $log = new AnnouncementTestLogger;
-        $stored = [];
-        $pushed = [];
-
-        $result = AnnouncementFanOut::run(
-            $log, 42, 0,
-            $this->chunker([['a', 'b'], ['c']]),
-            function (array $subs, int $cursor) use (&$stored) {
-                $stored[] = [$subs, $cursor];
-
-                return $subs;
-            },
-            function (array $subs) use (&$pushed) {
-                $pushed[] = $subs;
-            },
-            ['target' => 'all'],
-        );
-
-        $this->assertSame(['count' => 3, 'batches' => 2, 'withdrawn' => false], $result);
-        $this->assertSame([[['a', 'b'], 1], [['c'], 2]], $stored);
-        $this->assertSame([['a', 'b'], ['c']], $pushed);
-
-        $this->assertSame(['kisara_app.announcement.send.started', 'kisara_app.announcement.send.completed'], $log->messages());
-        $completed = $log->records[1]['context'];
-        $this->assertSame(42, $completed['announcement_id']);
-        $this->assertSame('all', $completed['target']);
-        $this->assertSame(3, $completed['count']);
-        $this->assertArrayHasKey('duration_ms', $completed);
+        // A duplicate or re-picked execution: another one already claimed this batch.
+        $this->assertSame(Rules::STEP_STALE, Rules::gate(Rules::STATUS_SENDING, 2000, 1000));
+        $this->assertSame(Rules::STEP_STALE, Rules::gate(Rules::STATUS_QUEUED, 0, 1000));
     }
 
-    public function test_fan_out_resumes_after_the_stored_cursor(): void
+    public function test_a_step_stops_for_a_finished_withdrawn_failed_or_missing_announcement(): void
     {
-        $seen = [];
-        AnnouncementFanOut::run(
-            new AnnouncementTestLogger, 42, 1,
-            $this->chunker([['a'], ['b'], ['c']]),
-            function (array $subs) use (&$seen) {
-                $seen = array_merge($seen, $subs);
-
-                return $subs;
-            },
-            fn () => null,
-        );
-
-        $this->assertSame(['b', 'c'], $seen);
-    }
-
-    public function test_a_resumed_run_logs_the_total_including_earlier_runs(): void
-    {
-        $log = new AnnouncementTestLogger;
-        $result = AnnouncementFanOut::run(
-            $log, 42, 1,
-            $this->chunker([['a'], ['b', 'c']]),
-            fn (array $subs) => $subs,
-            fn () => null,
-            [],
-            1000,
-        );
-
-        $this->assertSame(1002, $result['count']);
-        $this->assertSame(1002, $log->records[1]['context']['count']);
-    }
-
-    public function test_only_newly_inserted_subs_are_pushed_and_counted(): void
-    {
-        $pushed = [];
-        $result = AnnouncementFanOut::run(
-            new AnnouncementTestLogger, 42, 0,
-            $this->chunker([['a', 'b']]),
-            fn (array $subs) => ['b'],
-            function (array $subs) use (&$pushed) {
-                $pushed[] = $subs;
-            },
-        );
-
-        $this->assertSame(1, $result['count']);
-        $this->assertSame([['b']], $pushed);
-    }
-
-    public function test_fan_out_stops_when_the_announcement_was_withdrawn(): void
-    {
-        $log = new AnnouncementTestLogger;
-        $pushed = 0;
-
-        $result = AnnouncementFanOut::run(
-            $log, 42, 0,
-            $this->chunker([['a'], ['b']]),
-            fn () => null,
-            function () use (&$pushed) {
-                $pushed++;
-            },
-        );
-
-        $this->assertSame(['count' => 0, 'batches' => 0, 'withdrawn' => true], $result);
-        $this->assertSame(0, $pushed);
-        $this->assertSame(true, $log->records[1]['context']['withdrawn']);
-    }
-
-    public function test_fan_out_logs_failed_once_and_rethrows(): void
-    {
-        $log = new AnnouncementTestLogger;
-
-        try {
-            AnnouncementFanOut::run(
-                $log, 42, 0,
-                $this->chunker([['a'], ['b']]),
-                function (array $subs) {
-                    if ($subs === ['b']) {
-                        throw new \RuntimeException('database gone');
-                    }
-
-                    return $subs;
-                },
-                fn () => null,
-            );
-            $this->fail('expected the error to reach the queue');
-        } catch (\RuntimeException) {
+        foreach ([Rules::STATUS_SENT, Rules::STATUS_WITHDRAWN, Rules::STATUS_FAILED, null] as $status) {
+            $this->assertSame(Rules::STEP_STOP, Rules::gate($status, 1000, 1000), (string) $status);
         }
+    }
 
-        $this->assertSame(['kisara_app.announcement.send.started', 'kisara_app.announcement.send.failed'], $log->messages());
-        $failed = $log->records[1]['context'];
-        $this->assertSame(1, $failed['count']);
-        $this->assertSame(\RuntimeException::class, $failed['error']);
-        $this->assertArrayHasKey('duration_ms', $failed);
+    public function test_a_batch_is_claimed_only_while_sending_and_at_the_expected_cursor(): void
+    {
+        $this->assertTrue(Rules::canClaim(Rules::STATUS_SENDING, 1000, 1000));
+        $this->assertFalse(Rules::canClaim(Rules::STATUS_SENDING, 2000, 1000), 'already claimed by another execution');
+        $this->assertFalse(Rules::canClaim(Rules::STATUS_WITHDRAWN, 1000, 1000), 'withdrawn while this step was reading');
+        $this->assertFalse(Rules::canClaim(Rules::STATUS_QUEUED, 0, 0), 'must have been started first');
+    }
+
+    public function test_no_more_recipients_means_finish_otherwise_store(): void
+    {
+        $this->assertSame(Rules::NEXT_FINISH, Rules::nextAction(null));
+        $this->assertSame(Rules::NEXT_STORE, Rules::nextAction(['cursor' => 7, 'subs' => ['a']]));
+        // A page whose subs were all filtered out still advances the cursor.
+        $this->assertSame(Rules::NEXT_STORE, Rules::nextAction(['cursor' => 7, 'subs' => []]));
+    }
+
+    public function test_push_is_split_into_small_jobs(): void
+    {
+        $subs = array_map(fn ($i) => 's'.$i, range(1, Rules::PUSH_CHUNK * 2 + 3));
+        $chunks = Rules::pushChunks($subs);
+
+        $this->assertCount(3, $chunks);
+        $this->assertCount(Rules::PUSH_CHUNK, $chunks[0]);
+        $this->assertCount(3, $chunks[2]);
+        $this->assertSame([], Rules::pushChunks([]));
+    }
+
+    public function test_withdraw_continues_only_after_a_full_batch(): void
+    {
+        $this->assertTrue(Rules::continueWithdraw(Rules::BATCH));
+        $this->assertFalse(Rules::continueWithdraw(Rules::BATCH - 1));
+        $this->assertFalse(Rules::continueWithdraw(0));
+    }
+
+    public function test_elapsed_ms_is_never_negative_and_zero_without_a_start(): void
+    {
+        $this->assertSame(1500, Rules::elapsedMs(1_000, 2_500));
+        $this->assertSame(0, Rules::elapsedMs(2_500, 1_000));
+        $this->assertSame(0, Rules::elapsedMs(null, 1_000));
+    }
+
+    public function test_every_announcement_job_stays_well_under_the_queue_retry_after(): void
+    {
+        // Production queue: retry_after 90, worker --timeout=120. A job running
+        // longer is picked up again while still running.
+        foreach ([
+            \Nawasara\AsnPortal\Jobs\SendAnnouncementJob::class,
+            \Nawasara\AsnPortal\Jobs\WithdrawAnnouncementJob::class,
+            \Nawasara\AsnPortal\Jobs\PushAnnouncementJob::class,
+        ] as $job) {
+            $timeout = (new \ReflectionClass($job))->getProperty('timeout')->getDefaultValue();
+            $this->assertLessThanOrEqual(55, $timeout, $job);
+        }
+    }
+
+    public function test_a_push_job_is_never_retried(): void
+    {
+        // A retried push would show the same announcement twice on a phone.
+        $this->assertSame(1, (new \ReflectionClass(\Nawasara\AsnPortal\Jobs\PushAnnouncementJob::class))->getProperty('tries')->getDefaultValue());
     }
 
     // ---- permission gate --------------------------------------------------
@@ -320,23 +262,5 @@ class KisaraAppAnnouncementLogicTest extends TestCase
                 );
             }
         }
-    }
-}
-
-/** Collects log lines so tests can read the lifecycle. */
-class AnnouncementTestLogger extends AbstractLogger
-{
-    /** @var list<array{level: string, message: string, context: array}> */
-    public array $records = [];
-
-    public function log($level, string|\Stringable $message, array $context = []): void
-    {
-        $this->records[] = ['level' => (string) $level, 'message' => (string) $message, 'context' => $context];
-    }
-
-    /** @return list<string> */
-    public function messages(): array
-    {
-        return array_map(fn ($r) => $r['message'], $this->records);
     }
 }

@@ -165,6 +165,78 @@ final class KisaraAppAnnouncement
         ], array_values($subs));
     }
 
+    // ---- one batch per job execution ---------------------------------------
+    //
+    // The production queue re-picks a job after 90 s (retry_after), so each
+    // execution does one bounded step and dispatches the next one. These
+    // decisions make a duplicate or re-picked execution a no-op.
+
+    public const STEP_RUN = 'run';
+
+    public const STEP_STALE = 'stale';
+
+    public const STEP_STOP = 'stop';
+
+    public const NEXT_STORE = 'store';
+
+    public const NEXT_FINISH = 'finish';
+
+    /**
+     * Accounts per push job. FCM is one call per device (usually 1 or 2 per
+     * account, at most 10), each normally well under a second, so a job of
+     * 10 accounts fits its 55 s timeout with room. A very slow FCM can still
+     * hit it; the rest of that job then gets no push (at most once).
+     */
+    public const PUSH_CHUNK = 10;
+
+    /**
+     * Whether a send step for `$expectedCursor` should run, read without a
+     * lock. STALE: another execution already moved past this cursor.
+     */
+    public static function gate(?string $status, int $storedCursor, int $expectedCursor): string
+    {
+        if (! in_array($status, [self::STATUS_QUEUED, self::STATUS_SENDING], true)) {
+            return self::STEP_STOP;
+        }
+
+        return $storedCursor === $expectedCursor ? self::STEP_RUN : self::STEP_STALE;
+    }
+
+    /**
+     * Under the announcement row lock: this execution may write the batch
+     * after `$expectedCursor` only if nobody did yet and it is still being sent.
+     */
+    public static function canClaim(string $status, int $storedCursor, int $expectedCursor): bool
+    {
+        return $status === self::STATUS_SENDING && $storedCursor === $expectedCursor;
+    }
+
+    /** @param array{cursor: int, subs: list<string>}|null $chunk  the next page of recipients */
+    public static function nextAction(?array $chunk): string
+    {
+        return $chunk === null ? self::NEXT_FINISH : self::NEXT_STORE;
+    }
+
+    /**
+     * @param  list<string>  $subs
+     * @return list<list<string>>
+     */
+    public static function pushChunks(array $subs): array
+    {
+        return array_chunk(array_values($subs), self::PUSH_CHUNK);
+    }
+
+    /** A full batch deleted means there may be more rows left. */
+    public static function continueWithdraw(int $deleted): bool
+    {
+        return $deleted >= self::BATCH;
+    }
+
+    public static function elapsedMs(?int $startedMs, int $nowMs): int
+    {
+        return $startedMs === null ? 0 : max(0, $nowMs - $startedMs);
+    }
+
     private static function opdId(mixed $value): ?int
     {
         if (is_int($value)) {

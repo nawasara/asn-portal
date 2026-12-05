@@ -14,7 +14,10 @@ use Illuminate\Support\Facades\Schema;
 |     per ASN and pruned after 30 days, so it cannot point back here for the
 |     text). recipient_count is a running total kept by the send job in the
 |     same transaction as each batch insert; `cursor` is the last recipient
-|     key stored, so a retried job resumes instead of inserting twice.
+|     key stored: each send step claims the batch after it under this row's
+|     lock and advances it in the same transaction, so a duplicate or
+|     re-picked step is a no-op. started_at gives the completed log its
+|     duration across steps (millisecond precision).
 |   Keys: bigint id (only ever addressed by an admin with kisara-app.manage,
 |     AGENTS 10a). target_opd_id is the registry OPD id with no foreign key:
 |     nawasara/registry is optional for this package. sent_by and
@@ -40,6 +43,7 @@ return new class extends Migration
             $table->unsignedInteger('recipient_count')->default(0);
             $table->unsignedBigInteger('cursor')->default(0);
             $table->unsignedBigInteger('sent_by')->nullable();
+            $table->timestamp('started_at', 3)->nullable();
             $table->timestamp('completed_at')->nullable();
             $table->unsignedBigInteger('withdrawn_by')->nullable();
             $table->timestamp('withdrawn_at')->nullable();

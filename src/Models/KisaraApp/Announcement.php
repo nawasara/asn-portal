@@ -16,7 +16,7 @@ class Announcement extends Model
 
     protected $fillable = [
         'title', 'body', 'target', 'target_opd_id', 'status', 'recipient_count', 'cursor',
-        'sent_by', 'completed_at', 'withdrawn_by', 'withdrawn_at', 'withdraw_reason',
+        'sent_by', 'started_at', 'completed_at', 'withdrawn_by', 'withdrawn_at', 'withdraw_reason',
     ];
 
     protected $casts = [
@@ -25,6 +25,7 @@ class Announcement extends Model
         'cursor' => 'integer',
         'sent_by' => 'integer',
         'withdrawn_by' => 'integer',
+        'started_at' => 'datetime',
         'completed_at' => 'datetime',
         'withdrawn_at' => 'datetime',
     ];
