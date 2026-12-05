@@ -28,6 +28,10 @@ use Nawasara\AsnPortal\Models\PortalApp;
  */
 class LauncherCatalog
 {
+    public const DEFAULT_REGIONAL_LABEL = 'Aplikasi Perangkat Daerah';
+
+    public const DEFAULT_REGIONAL_EXCLUDE_SLUG_PREFIXES = ['kisara-'];
+
     public function __construct(private readonly KisaraAccess $access) {}
 
     /**
@@ -56,7 +60,9 @@ class LauncherCatalog
         return self::present(
             $this->catalog(),
             $may,
-            (array) config('nawasara-asn-portal.launcher.sections', []),
+            (array) config('nawasara-asn-portal.launcher.sections', []) + [
+                PortalApp::SECTION_REGIONAL => (string) config('nawasara-asn-portal.launcher.regional_label', self::DEFAULT_REGIONAL_LABEL),
+            ],
             (string) config('nawasara-asn-portal.launcher.all_apps_label', 'Semua aplikasi'),
             (string) config('nawasara-asn-portal.launcher.all_apps_url'),
             $includeRegional,
@@ -84,6 +90,9 @@ class LauncherCatalog
 
         if ($includeRegional) {
             $sections[] = PortalApp::SECTION_REGIONAL;
+            $sectionLabels += [PortalApp::SECTION_REGIONAL => self::DEFAULT_REGIONAL_LABEL];
+            // Over the whole catalog, before the audience check, so the
+            // numbers do not depend on who asks (gaps are harmless).
             $base = max([0, ...array_map(
                 fn (array $item) => (int) ($item['resource']['order'] ?? 0),
                 array_filter($catalog, fn (array $item) => ! $isRegional($item)),
@@ -119,15 +128,15 @@ class LauncherCatalog
      *
      * The same visibility rule as Portal ASN (GET /public/apps plus the
      * portal's own link check): active, show_in_portal, an http(s) link.
-     * Portal ASN applies no audience or Akses Layanan Kisara filter; the
-     * row's launcher_audience (default `all`) still goes through the same
-     * check as every launcher item, so it can only hide, never widen.
+     * Portal ASN shows these apps to every ASN with no audience or Akses
+     * Layanan Kisara filter, so every entry gets audience `all`;
+     * launcher_audience belongs to the 9-dot menu and is ignored here.
      * Left out: rows that already have a launcher_section (they are in the
      * Kisara sections) and Kisara products, recognised by a slug prefix from
      * config (`kisara-`), such as kisara-workspace whose Docs/Sheets/
      * Slides/Drive entries already cover it.
      *
-     * @param  array<int, array{audience: string, sort_order: int, is_active: bool, show_in_portal: bool, resource: array<string, mixed>}>  $rows
+     * @param  array<int, array{sort_order: int, is_active: bool, show_in_portal: bool, resource: array<string, mixed>}>  $rows
      * @param  list<string>  $excludedSlugPrefixes
      * @return array<int, array{audience: string, resource: array<string, mixed>}>
      */
@@ -153,7 +162,7 @@ class LauncherCatalog
             <=> [(int) $b['sort_order'], mb_strtolower((string) $b['resource']['name'])]);
 
         return array_map(fn (array $row) => [
-            'audience' => (string) $row['audience'],
+            'audience' => PortalApp::AUDIENCE_ALL,
             'resource' => array_replace($row['resource'], ['section' => PortalApp::SECTION_REGIONAL]),
         ], $rows);
     }
@@ -191,10 +200,8 @@ class LauncherCatalog
     {
         return Cache::remember(PortalApp::LAUNCHER_CACHE_KEY, 300, function () {
             $rank = array_flip(PortalApp::LAUNCHER_SECTIONS);
-            $knownAudience = fn (PortalApp $app) => in_array(PortalApp::audienceApp((string) $app->launcher_audience) ?? PortalApp::AUDIENCE_ALL, PortalApp::launcherAudiences(), true);
-
             $launcher = PortalApp::query()->inLauncher()->get()
-                ->filter($knownAudience)
+                ->filter(fn (PortalApp $app) => in_array(PortalApp::audienceApp((string) $app->launcher_audience) ?? PortalApp::AUDIENCE_ALL, PortalApp::launcherAudiences(), true))
                 ->sortBy(fn (PortalApp $app) => [$rank[$app->launcher_section], $app->launcher_sort, $app->name])
                 ->map(fn (PortalApp $app) => [
                     'audience' => $app->launcher_audience,
@@ -204,9 +211,7 @@ class LauncherCatalog
                 ->all();
 
             $regional = PortalApp::query()->inPortal()->whereNull('launcher_section')->get()
-                ->filter($knownAudience)
                 ->map(fn (PortalApp $app) => [
-                    'audience' => (string) $app->launcher_audience,
                     'sort_order' => (int) $app->sort_order,
                     'is_active' => (bool) $app->is_active,
                     'show_in_portal' => (bool) $app->show_in_portal,
@@ -217,7 +222,7 @@ class LauncherCatalog
 
             return [...$launcher, ...self::regionalEntries(
                 $regional,
-                (array) config('nawasara-asn-portal.launcher.regional_exclude_slug_prefixes', ['kisara-']),
+                (array) config('nawasara-asn-portal.launcher.regional_exclude_slug_prefixes', self::DEFAULT_REGIONAL_EXCLUDE_SLUG_PREFIXES),
             )];
         });
     }

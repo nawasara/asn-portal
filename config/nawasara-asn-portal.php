@@ -230,10 +230,11 @@ return [
         'sections' => [
             'workspace' => 'Kisara Workspace',
             'ecosystem' => 'Ekosistem Kisara',
-            // Kisara app only (GET /kisara-app/launcher); the web menu never
-            // shows this section.
-            'regional' => 'Aplikasi Perangkat Daerah',
         ],
+        // Title of the `regional` section, Kisara app only (GET
+        // /kisara-app/launcher); the web menu never shows it. Kept out of
+        // `sections` because the admin "Bagian" select lists those.
+        'regional_label' => 'Aplikasi Perangkat Daerah',
         // Rows Portal ASN lists that are Kisara products, not regional apps
         // (e.g. kisara-workspace, already covered by Docs/Sheets/Slides/
         // Drive): slugs starting with one of these, case-insensitive, stay

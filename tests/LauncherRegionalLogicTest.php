@@ -112,7 +112,6 @@ class LauncherRegionalLogicTest extends TestCase
         $this->assertSame(['alpha', 'zeta', 'beta'], $this->ids($entries));
         foreach ($entries as $entry) {
             $this->assertSame(PortalApp::SECTION_REGIONAL, $entry['resource']['section']);
-            $this->assertSame('all', $entry['audience']);
             $this->assertSame(['audience', 'resource'], array_keys($entry));
         }
     }
@@ -141,19 +140,33 @@ class LauncherRegionalLogicTest extends TestCase
         $this->assertSame(['workspace', 'ecosystem', 'regional', 'regional'], array_column($items, 'section'));
     }
 
-    public function test_regional_items_obey_the_same_audience_check(): void
+    public function test_regional_items_ignore_launcher_audience_like_portal_asn(): void
     {
+        // Portal ASN shows its apps to every ASN; launcher_audience is a
+        // 9-dot menu setting and has no say over a row outside that menu.
+        $entries = LauncherCatalog::regionalEntries([
+            $this->row('sadap', 10, ['audience' => 'workspace']),
+            $this->row('sipras', 20, ['audience' => 'not-a-known-key']),
+        ], self::PREFIXES);
         $catalog = array_merge(
-            [['audience' => 'all', 'resource' => $this->resource('docs', 'workspace', 10)]],
-            LauncherCatalog::regionalEntries([
-                $this->row('sadap'),
-                $this->row('pilot-only', 20, ['audience' => 'workspace']),
-            ], self::PREFIXES),
+            [['audience' => 'mail', 'resource' => $this->resource('mail', 'workspace', 10)]],
+            $entries,
         );
 
         $items = LauncherCatalog::present($catalog, fn (?string $app) => $app === null, self::LABELS, '', '', true)['data']['items'];
 
-        $this->assertSame(['docs', 'sadap'], $this->ids($items));
+        $this->assertSame(['all', 'all'], array_column($entries, 'audience'));
+        $this->assertSame(['sadap', 'sipras'], $this->ids($items));
+    }
+
+    public function test_regional_orders_start_at_one_without_launcher_items(): void
+    {
+        $items = LauncherCatalog::present(
+            LauncherCatalog::regionalEntries([$this->row('sadap'), $this->row('rakaca', 20)], self::PREFIXES),
+            fn () => true, self::LABELS, '', '', true,
+        )['data']['items'];
+
+        $this->assertSame([1, 2], array_column($items, 'order'));
     }
 
     // ---- the server-to-server body does not move --------------------------------
@@ -195,7 +208,7 @@ class LauncherRegionalLogicTest extends TestCase
     {
         $config = (string) file_get_contents(__DIR__.'/../config/nawasara-asn-portal.php');
 
-        $this->assertStringContainsString("'regional' => 'Aplikasi Perangkat Daerah'", $config);
+        $this->assertStringContainsString("'regional_label' => 'Aplikasi Perangkat Daerah'", $config);
         $this->assertStringContainsString("'regional_exclude_slug_prefixes' => ['kisara-']", $config);
     }
 
@@ -212,5 +225,20 @@ class LauncherRegionalLogicTest extends TestCase
     {
         $this->assertSame('regional', PortalApp::SECTION_REGIONAL);
         $this->assertNotContains(PortalApp::SECTION_REGIONAL, PortalApp::LAUNCHER_SECTIONS);
+
+        // The admin "Bagian" select lists launcher.sections; the regional
+        // label must live outside it or admins would be offered a value
+        // that validation then refuses.
+        $config = (string) file_get_contents(__DIR__.'/../config/nawasara-asn-portal.php');
+        preg_match("/'sections' => \[(.*?)\]/s", $config, $sections);
+        $this->assertStringNotContainsString('regional', $sections[1] ?? '');
+    }
+
+    public function test_app_body_falls_back_to_the_default_regional_label(): void
+    {
+        $labels = ['workspace' => 'Kisara Workspace'];
+        $body = LauncherCatalog::present([], fn () => true, $labels, '', '', true);
+
+        $this->assertSame('Aplikasi Perangkat Daerah', $body['data']['sections'][2]['label']);
     }
 }
