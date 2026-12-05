@@ -230,7 +230,15 @@ return [
         'sections' => [
             'workspace' => 'Kisara Workspace',
             'ecosystem' => 'Ekosistem Kisara',
+            // Kisara app only (GET /kisara-app/launcher); the web menu never
+            // shows this section.
+            'regional' => 'Aplikasi Perangkat Daerah',
         ],
+        // Rows Portal ASN lists that are Kisara products, not regional apps
+        // (e.g. kisara-workspace, already covered by Docs/Sheets/Slides/
+        // Drive): slugs starting with one of these, case-insensitive, stay
+        // out of the app's regional section.
+        'regional_exclude_slug_prefixes' => ['kisara-'],
         // Kisara Workspace host (ADR 0002): LauncherSeeder builds the Docs,
         // Sheets, Slides and Drive links from it.
         'workspace_url' => env('ASN_PORTAL_LAUNCHER_WORKSPACE_URL', 'https://docs.ponorogo.go.id'),
