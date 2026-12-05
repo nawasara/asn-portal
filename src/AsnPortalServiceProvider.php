@@ -140,7 +140,7 @@ class AsnPortalServiceProvider extends ServiceProvider
         // apart from /mail: those routes act as a signed-in user, this one
         // answers yes/no for users who are not signed in.
         Route::prefix($prefix.'/mail-service')
-            ->middleware(['api', 'api.auth', 'scope:asn-portal.mail.holdings', 'api.log', 'throttle:nawasara-asn-portal-mail-service'])
+            ->middleware(['api', 'api.auth', 'api.log', 'throttle:nawasara-asn-portal-mail-service'])
             ->name('nawasara-asn-portal.mail-service.')
             ->group(__DIR__.'/../routes/mail-service.php');
 
@@ -209,6 +209,11 @@ class AsnPortalServiceProvider extends ServiceProvider
         $this->app->make(\Nawasara\Api\Support\ScopeRegistry::class)->register(
             'asn-portal.mail.holdings',
             'Periksa apakah ASN masih memegang mailbox (ya/tidak per pasangan). Hanya untuk server Kisara Mail (watcher pemberitahuan).',
+        );
+
+        $this->app->make(\Nawasara\Api\Support\ScopeRegistry::class)->register(
+            'asn-portal.mail.notify',
+            'Beri tahu aplikasi Kisara bahwa ada email baru di sebuah mailbox (jumlah saja, tanpa subjek dan pengirim). Hanya untuk server Kisara Mail (watcher); terpisah dari holdings.',
         );
 
         $this->app->make(\Nawasara\Api\Support\ScopeRegistry::class)->register(
