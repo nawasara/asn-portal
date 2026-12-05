@@ -5,6 +5,7 @@ namespace Nawasara\AsnPortal;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -56,6 +57,7 @@ class AsnPortalServiceProvider extends ServiceProvider
         $this->registerLivewire();
         $this->registerRateLimiters();
         $this->registerSchedule();
+        $this->registerPicAlertListeners();
         $this->registerAlertRules();
         $this->registerApiScopes();
         $this->registerApiRoutes();
@@ -337,6 +339,16 @@ class AsnPortalServiceProvider extends ServiceProvider
         ]));
     }
 
+    /**
+     * `pic.alert` notices from nawasara/alerting events. Listening on a class
+     * name needs no autoload, so this is a no-op without that package.
+     */
+    protected function registerPicAlertListeners(): void
+    {
+        Event::listen('Nawasara\Alerting\Events\AlertFired', [Services\KisaraApp\PicAlertListener::class, 'handleFired']);
+        Event::listen('Nawasara\Alerting\Events\AlertResolved', [Services\KisaraApp\PicAlertListener::class, 'handleResolved']);
+    }
+
     protected function registerSchedule(): void
     {
         $this->app->booted(function () {
@@ -376,6 +388,14 @@ class AsnPortalServiceProvider extends ServiceProvider
                 ->call(fn () => app(\Nawasara\AsnPortal\Services\KisaraApp\KnownLoginCleanup::class)->run())
                 ->name('nawasara-asn-portal:prune-kisara-app-known-logins')
                 ->dailyAt('03:55')
+                ->timezone('Asia/Jakarta')
+                ->withoutOverlapping(30);
+
+            // VPN expiry notices at 14 and 3 days left (FR-15), once a day in WIB.
+            $this->app->make(Schedule::class)
+                ->call(fn () => app(\Nawasara\AsnPortal\Services\KisaraApp\VpnExpiryNotifier::class)->run())
+                ->name('nawasara-asn-portal:kisara-app-vpn-expiry')
+                ->dailyAt('07:00')
                 ->timezone('Asia/Jakarta')
                 ->withoutOverlapping(30);
 
