@@ -25,7 +25,7 @@ class AppSettings
 
     public const LOG_NAME = 'kisara-app-settings';
 
-    /** @return array<string, array{value: int|string, source: string}> */
+    /** @return array<string, array{value: int|string|bool, source: string}> */
     public function all(): array
     {
         return Rules::resolve($this->stored(), (array) config('nawasara-asn-portal.kisara_app', []));
@@ -79,17 +79,65 @@ class AppSettings
             return [];
         }
 
+        $this->persist($changes, array_map('strval', array_intersect_key($new, $changes)), $reason, $userId);
+
+        return $changes;
+    }
+
+    public function attendanceTeaser(): bool
+    {
+        return $this->all()[Rules::ATTENDANCE_TEASER]['value'] === true;
+    }
+
+    /**
+     * Turn the attendance teaser (FR-26) on or off. Same audit and reason
+     * rule as save(); saved on its own so a switch flip never re-saves the
+     * version gate.
+     *
+     * @return bool false when the switch already had that value (nothing written)
+     *
+     * @throws \InvalidArgumentException when the reason does not pass the rules
+     */
+    public function saveAttendanceTeaser(bool $on, string $reason, ?int $userId): bool
+    {
+        if (Rules::validateReason($reason) !== null) {
+            throw new \InvalidArgumentException('Kisara app settings failed validation.');
+        }
+
+        $old = $this->attendanceTeaser();
+        if ($old === $on) {
+            return false;
+        }
+
+        $this->persist(
+            [Rules::ATTENDANCE_TEASER => ['old' => $old, 'new' => $on]],
+            [Rules::ATTENDANCE_TEASER => $on ? '1' : '0'],
+            $reason,
+            $userId,
+        );
+
+        return true;
+    }
+
+    /**
+     * Write the changed rows and their audit entry in one transaction.
+     *
+     * @param  array<string, array{old: mixed, new: mixed}>  $changes  for the audit
+     * @param  array<string, string>  $values  stored value per changed key
+     */
+    private function persist(array $changes, array $values, string $reason, ?int $userId): void
+    {
         $started = hrtime(true);
         Log::info('kisara_app.settings update started', ['keys' => array_keys($changes), 'user_id' => $userId]);
 
         try {
             // Forgotten on both sides of the write, like KisaraAccess::setFlag.
             Cache::forget(self::CACHE_KEY);
-            DB::transaction(function () use ($changes, $new, $reason, $userId) {
-                foreach ($changes as $key => $_) {
+            DB::transaction(function () use ($changes, $values, $reason, $userId) {
+                foreach ($values as $key => $value) {
                     $now = now();
                     DB::table(self::TABLE)->upsert(
-                        [['key' => $key, 'value' => (string) $new[$key], 'updated_by' => $userId, 'created_at' => $now, 'updated_at' => $now]],
+                        [['key' => $key, 'value' => $value, 'updated_by' => $userId, 'created_at' => $now, 'updated_at' => $now]],
                         ['key'],
                         ['value', 'updated_by', 'updated_at'],
                     );
@@ -114,8 +162,6 @@ class AppSettings
             'user_id' => $userId,
             'duration_ms' => (int) ((hrtime(true) - $started) / 1e6),
         ]);
-
-        return $changes;
     }
 
     /** @return array<string, string|null> */

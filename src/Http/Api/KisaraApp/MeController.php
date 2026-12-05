@@ -7,9 +7,11 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Log;
 use Nawasara\AsnPortal\Services\KisaraApp\AppSettings;
+use Nawasara\AsnPortal\Services\KisaraApp\AttendanceInterest;
 use Nawasara\AsnPortal\Services\KisaraApp\KisaraAppRevoker;
 use Nawasara\AsnPortal\Services\KisaraApp\ModuleAccess;
 use Nawasara\AsnPortal\Support\KisaraAppIdentity;
+use Nawasara\AsnPortal\Support\KisaraAppTeasers;
 use Nawasara\Keycloak\Models\KeycloakUser;
 
 /**
@@ -27,6 +29,7 @@ class MeController extends Controller
         private readonly ModuleAccess $modules,
         private readonly AppSettings $settings,
         private readonly KisaraAppRevoker $revoker,
+        private readonly AttendanceInterest $interest,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
@@ -53,14 +56,40 @@ class MeController extends Controller
             ], 403);
         }
 
+        $sub = (string) ($claims['sub'] ?? '');
+        $modules = $this->modules->forNip($nip);
+
         $data = KisaraAppIdentity::present($claims, $this->opd($nip)) + [
-            'is_pic' => $this->isPic((string) ($claims['sub'] ?? '')),
-            'modules' => $this->modules->forNip($nip),
+            'is_pic' => $this->isPic($sub),
+            'modules' => $modules,
             'min_version_code' => $this->settings->minVersionCode(),
             'recommended_version_code' => $this->settings->recommendedVersionCode(),
+            'teasers' => $this->teasers($sub, $modules),
         ];
 
         return response()->json(['data' => $data]);
+    }
+
+    /**
+     * `teasers` (FR-26): the attendance teaser only while the admin switch is
+     * on and the module is closed for this ASN; the interest lookup runs only
+     * then. A failed lookup drops the teaser instead of failing /me.
+     *
+     * @param  list<array{key: string, enabled: bool, stage: ?int}>  $modules
+     */
+    private function teasers(string $sub, array $modules): \stdClass
+    {
+        if ($sub === '' || ! KisaraAppTeasers::attendanceVisible($this->settings->attendanceTeaser(), $modules)) {
+            return KisaraAppTeasers::present(null);
+        }
+
+        try {
+            return KisaraAppTeasers::present($this->interest->isInterested($sub));
+        } catch (\Throwable $e) {
+            Log::warning('kisara_app.me teaser lookup failed', ['error' => $e::class]);
+
+            return KisaraAppTeasers::present(null);
+        }
     }
 
     /**

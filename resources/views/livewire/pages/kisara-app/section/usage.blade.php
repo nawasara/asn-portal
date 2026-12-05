@@ -5,10 +5,11 @@
         <x-nawasara-ui::icon-button icon="refresh-cw" tooltip="Muat ulang" wire:click="refreshData" placement="left" />
     </x-nawasara-ui::page-header>
 
-    <div class="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div class="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <x-nawasara-ui::stat-card compact label="HP aktif" :value="$s['devices']['active']" color="primary" icon="lucide-smartphone" />
         <x-nawasara-ui::stat-card compact label="HP dicabut" :value="$s['devices']['revoked']" color="neutral" icon="lucide-smartphone-nfc" />
         <x-nawasara-ui::stat-card compact label="ASN aktif 30 hari" :value="$s['active_asn']" color="success" icon="lucide-users" />
+        <x-nawasara-ui::stat-card compact label="ASN berminat presensi" :value="$s['attendance_interest'] ?? 0" color="info" icon="lucide-calendar-check" />
         <x-nawasara-ui::stat-card compact label="Kabar belum dibuka" :value="$s['notifications']['unread_share'] === null ? '-' : $s['notifications']['unread_share'].' %'" color="warning" icon="lucide-bell" />
     </div>
 

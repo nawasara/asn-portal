@@ -18,6 +18,9 @@ final class KisaraAppSettingsRules
 
     public const KEYS = [self::MIN_VERSION, self::RECOMMENDED_VERSION, self::SUPPORT_URL];
 
+    /** Admin switch of the attendance teaser (FR-26, D-13). Saved on its own, default off. */
+    public const ATTENDANCE_TEASER = 'attendance_teaser';
+
     public const REASON_MAX = 200;
 
     public const SOURCE_DATABASE = 'database';
@@ -52,14 +55,36 @@ final class KisaraAppSettingsRules
             $errors[self::SUPPORT_URL] = 'Tautan bantuan harus alamat https yang valid.';
         }
 
-        $reason = trim((string) $reason);
-        if ($reason === '') {
-            $errors['reason'] = 'Alasan wajib diisi.';
-        } elseif (mb_strlen($reason) > self::REASON_MAX) {
-            $errors['reason'] = 'Alasan paling banyak '.self::REASON_MAX.' karakter.';
+        $reasonError = self::validateReason($reason);
+        if ($reasonError !== null) {
+            $errors['reason'] = $reasonError;
         }
 
         return $errors;
+    }
+
+    /** Indonesian message when the audit reason is missing or too long, else null. */
+    public static function validateReason(?string $reason): ?string
+    {
+        $reason = trim((string) $reason);
+        if ($reason === '') {
+            return 'Alasan wajib diisi.';
+        }
+        if (mb_strlen($reason) > self::REASON_MAX) {
+            return 'Alasan paling banyak '.self::REASON_MAX.' karakter.';
+        }
+
+        return null;
+    }
+
+    /** A switch as stored ('1'/'0') or as a bool, else null. Nothing looser: a stray value must not turn it on. */
+    public static function parseSwitch(mixed $value): ?bool
+    {
+        return match ($value) {
+            true, '1' => true,
+            false, '0' => false,
+            default => null,
+        };
     }
 
     /** A non-negative integer from a form string or int, else null. 0 means "no limit". */
@@ -103,7 +128,7 @@ final class KisaraAppSettingsRules
      *
      * @param  array<string, string|null>  $stored  rows of the settings table
      * @param  array<string, mixed>  $config  config('nawasara-asn-portal.kisara_app')
-     * @return array<string, array{value: int|string, source: string}>
+     * @return array<string, array{value: int|string|bool, source: string}>
      */
     public static function resolve(array $stored, array $config): array
     {
@@ -120,6 +145,12 @@ final class KisaraAppSettingsRules
         $out[self::SUPPORT_URL] = self::isHttpsUrl($url)
             ? ['value' => $url, 'source' => self::SOURCE_DATABASE]
             : ['value' => (string) ($config[self::SUPPORT_URL] ?? ''), 'source' => self::SOURCE_CONFIG];
+
+        // No env for the switch: off until an admin turns it on (with a reason).
+        $switch = array_key_exists(self::ATTENDANCE_TEASER, $stored) ? self::parseSwitch($stored[self::ATTENDANCE_TEASER]) : null;
+        $out[self::ATTENDANCE_TEASER] = $switch !== null
+            ? ['value' => $switch, 'source' => self::SOURCE_DATABASE]
+            : ['value' => false, 'source' => self::SOURCE_CONFIG];
 
         return $out;
     }
