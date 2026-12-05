@@ -18,6 +18,9 @@ final class KisaraAppDevice
 
     public const MOVED = 'moved';
 
+    /** Same token as a revoked row, same Keycloak session or none: the row stays revoked (SR-07). */
+    public const REVOKED = 'revoked';
+
     public const PLATFORMS = ['android', 'ios'];
 
     public const TOKEN_MIN = 32;
@@ -28,6 +31,16 @@ final class KisaraAppDevice
 
     /** Newest devices kept per account; a forgotten phone must not crowd out the one in use. */
     public const MAX_PER_SUB = 10;
+
+    /**
+     * A device not seen (no app open, so no re-registration) for this many
+     * days is deleted by the daily prune. Above the app's 30-day offline
+     * idle limit, so a phone still allowed to show the app is never cut.
+     */
+    public const STALE_AFTER_DAYS = 35;
+
+    /** Floor for a configured value: never at or below the 30-day offline idle. */
+    public const STALE_MIN_DAYS = 31;
 
     /** FCM tokens are URL-safe: letters, digits, underscore, hyphen, colon. `D` stops a trailing newline matching `$`. */
     public const SESSION_ID_PATTERN = '/^[A-Za-z0-9._\-]{1,64}$/D';
@@ -72,16 +85,39 @@ final class KisaraAppDevice
     }
 
     /**
-     * What a registration did, from the sub that held the token before (null
-     * when the token is new) and the sub registering it now.
+     * What a registration does, from the row that held the token before
+     * (sub null when the token is new; whether it was revoked and under which
+     * Keycloak session) and the sub and session registering it now. A token
+     * held by another sub moves to the caller: the token is unique, so it is
+     * never active for two accounts.
      */
-    public static function outcome(?string $previousSub, string $sub): string
+    public static function outcome(?string $previousSub, string $sub, bool $previousRevoked = false, ?string $previousSessionId = null, ?string $sessionId = null): string
     {
         if ($previousSub === null) {
             return self::CREATED;
         }
 
-        return $previousSub === $sub ? self::REFRESHED : self::MOVED;
+        if ($previousSub !== $sub) {
+            return self::MOVED;
+        }
+
+        // A revoked session's access token lives up to 5 minutes; it must not
+        // bring the device back. Only a new sign-in, proven by a session id
+        // different from the revoked row's, does. Without a session id the
+        // caller cannot prove that, so the row stays revoked (fail closed).
+        if ($previousRevoked && ($sessionId === null || $sessionId === $previousSessionId)) {
+            return self::REVOKED;
+        }
+
+        return self::REFRESHED;
+    }
+
+    /** Configured stale window, STALE_AFTER_DAYS when unset or invalid, never below STALE_MIN_DAYS. */
+    public static function staleDays(mixed $configured): int
+    {
+        $days = is_numeric($configured) ? (int) $configured : 0;
+
+        return $days > 0 ? max(self::STALE_MIN_DAYS, $days) : self::STALE_AFTER_DAYS;
     }
 
     /** Last 8 characters, the only part of a token that may appear in a log line. */

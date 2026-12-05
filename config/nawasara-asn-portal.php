@@ -35,7 +35,8 @@ return [
     */
     'kisara_app' => [
         'client_id' => env('KISARA_APP_KC_CLIENT', ''),
-        'rate_limit_per_minute' => (int) env('KISARA_APP_RATE_PER_MINUTE', 120),
+        // Per sub (NFR-S02).
+        'rate_limit_per_minute' => (int) env('KISARA_APP_RATE_PER_MINUTE', 60),
         // Minimum version (app blocked by the update screen) and recommended
         // version (update card), as Android version codes. 0 = no limit.
         // Read by /me and GET /kisara-app/public/config.
@@ -44,6 +45,11 @@ return [
         'support_url' => env('KISARA_APP_SUPPORT_URL', 'https://rakaca.ponorogo.go.id'),
         // Per-IP limit for GET /kisara-app/public/config (no token).
         'public_rate_limit_per_minute' => (int) env('KISARA_APP_PUBLIC_RATE_PER_MINUTE', 60),
+        // Push devices not seen (no app open) for this many days are deleted
+        // by the daily prune. Never below 31: the app's offline idle is 30.
+        'devices' => [
+            'stale_days' => (int) env('KISARA_APP_DEVICE_STALE_DAYS', 35),
+        ],
         // Inbox entries older than this are hidden and deleted by the daily prune.
         'notifications' => [
             'retention_days' => (int) env('KISARA_APP_NOTIFICATION_RETENTION_DAYS', 30),

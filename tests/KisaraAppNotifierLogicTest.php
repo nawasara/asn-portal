@@ -9,7 +9,11 @@ use Nawasara\AsnPortal\Services\KisaraApp\PushBatch;
 use Nawasara\AsnPortal\Services\KisaraApp\PushNotConfigured;
 use Nawasara\AsnPortal\Services\KisaraApp\PushSendFailed;
 use Nawasara\AsnPortal\Services\KisaraApp\PushSender;
+use Nawasara\AsnPortal\Services\KisaraApp\PicAlertListener;
+use Nawasara\AsnPortal\Services\KisaraApp\VpnExpiryNotifier;
+use Nawasara\AsnPortal\Support\KisaraAppNewLogin;
 use Nawasara\AsnPortal\Support\KisaraAppPushPayload;
+use Nawasara\AsnPortal\Support\MailNotify;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 
@@ -19,6 +23,8 @@ use Psr\Log\AbstractLogger;
  */
 class KisaraAppNotifierLogicTest extends TestCase
 {
+    private const NIP = '199001012015011001';
+
     public function test_switch_off_means_no_push_but_default_and_missing_row_mean_push(): void
     {
         $this->assertFalse(NotificationTopics::pushEnabled('announcement', false));
@@ -73,6 +79,95 @@ class KisaraAppNotifierLogicTest extends TestCase
         $out = KisaraAppPushPayload::dataOnly('session.revoked', ['sid' => 12, 'nested' => ['x'], 'ok' => true, 'type' => 'spoof']);
 
         $this->assertSame(['sid' => '12', 'ok' => '1', 'type' => 'session.revoked'], $out);
+    }
+
+    /** No email address and no NIP-like 18-digit run anywhere in what FCM receives (NFR-S05, SR-02). */
+    private function assertNoPersonalData(array $push, string $case): void
+    {
+        $flat = json_encode([$push['title'], $push['body'], $push['data']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $this->assertStringNotContainsString('@', $flat, $case);
+        $this->assertDoesNotMatchRegularExpression('/\d{18}/', $flat, $case);
+    }
+
+    public function test_push_type_is_the_topic_without_its_mailbox_suffix(): void
+    {
+        $this->assertSame('mail.new', KisaraAppPushPayload::pushType('mail.new:budi@ponorogo.go.id'));
+        $this->assertSame('security.new_login', KisaraAppPushPayload::pushType('security.new_login'));
+        $this->assertSame('test', KisaraAppPushPayload::pushType('test'));
+    }
+
+    public function test_mail_new_push_carries_the_inbox_row_id_and_no_address(): void
+    {
+        $address = 'budi@ponorogo.go.id';
+        $push = KisaraAppPushPayload::forNotification(MailNotify::topic($address), MailNotify::TITLE, MailNotify::body(3), MailNotify::data(), '42');
+
+        $this->assertSame(['type' => 'mail.new', 'id' => '42'], $push['data']);
+        $this->assertSame('3 email baru di kotak surat Anda', $push['body']);
+        $this->assertFalse($push['scrubbed']);
+        $this->assertNoPersonalData($push, 'mail.new');
+    }
+
+    public function test_every_notice_the_notifier_sends_today_is_free_of_personal_data(): void
+    {
+        $cases = [
+            'mail.new' => [MailNotify::topic('Budi.Contoh@ponorogo.go.id'), MailNotify::TITLE, MailNotify::body(1000), MailNotify::data()],
+            'vpn.expiring' => [VpnExpiryNotifier::TOPIC, 'VPN hampir berakhir', VpnExpiryNotifier::body('vpn-budi', 3), ['type' => 'vpn', 'id' => '17']],
+            'pic.alert' => [PicAlertListener::TOPIC, PicAlertListener::title('down'), 'contoh.ponorogo.go.id', ['type' => 'site', 'id' => 'contoh.ponorogo.go.id']],
+            'security.new_login' => (function () {
+                $n = KisaraAppNewLogin::notice('Kisara Mail', 'Ponorogo', 1764900000000, '0b7f4a52-6a1e-4f43-9d1c-2f0c3e6b1a90');
+
+                return [KisaraAppNewLogin::TOPIC, $n['title'], $n['body'], $n['data']];
+            })(),
+            'test' => [NotificationTopics::TEST, 'Kabar uji Kisara', 'Pemberitahuan di HP Anda berjalan dengan baik.', []],
+        ];
+
+        foreach ($cases as $case => [$topic, $title, $body, $data]) {
+            $push = KisaraAppPushPayload::forNotification($topic, $title, $body, $data, '9');
+            $this->assertFalse($push['scrubbed'], $case);
+            $this->assertNoPersonalData($push, $case);
+        }
+    }
+
+    public function test_a_notice_that_would_leak_an_address_or_nip_is_scrubbed_before_fcm(): void
+    {
+        $hostile = [
+            ['announcement', 'Untuk budi@ponorogo.go.id', 'Isi biasa', []],
+            ['announcement', 'Judul', 'NIP '.self::NIP.' terdaftar', []],
+            ['vpn.expiring', 'VPN hampir berakhir', VpnExpiryNotifier::body(self::NIP, 3), ['type' => 'vpn', 'id' => self::NIP]],
+            ['pic.alert', 'Situs', 'contoh', ['type' => 'site', 'id' => 'admin@contoh.go.id']],
+            ['mail.new:budi@ponorogo.go.id', 'Email baru', '1 email baru', ['id' => 'budi@ponorogo.go.id']],
+        ];
+
+        foreach ($hostile as $i => [$topic, $title, $body, $data]) {
+            $push = KisaraAppPushPayload::forNotification($topic, $title, $body, $data, '9');
+            $this->assertNoPersonalData($push, (string) $i);
+            $this->assertSame('9', $push['data']['id'], (string) $i);
+        }
+
+        $this->assertTrue(KisaraAppPushPayload::forNotification('announcement', 'Judul', 'NIP '.self::NIP, [], '9')['scrubbed']);
+    }
+
+    public function test_data_only_push_drops_values_with_personal_data(): void
+    {
+        $out = KisaraAppPushPayload::dataOnly('session.revoked', ['sid' => 'abc', 'who' => 'budi@ponorogo.go.id', 'nip' => self::NIP]);
+
+        $this->assertSame(['sid' => 'abc', 'type' => 'session.revoked'], $out);
+    }
+
+    public function test_personal_data_check(): void
+    {
+        $this->assertTrue(KisaraAppPushPayload::hasPersonalData('a@b'));
+        $this->assertTrue(KisaraAppPushPayload::hasPersonalData('x'.self::NIP.'y'));
+        $this->assertFalse(KisaraAppPushPayload::hasPersonalData('17 hari, 12345678901234567 kali'));
+        $this->assertFalse(KisaraAppPushPayload::hasPersonalData(''));
+    }
+
+    public function test_notifier_builds_visible_pushes_through_the_scrubbing_payload(): void
+    {
+        $notifier = file_get_contents(__DIR__.'/../src/Services/KisaraApp/KisaraAppNotifier.php');
+        $this->assertStringContainsString('KisaraAppPushPayload::forNotification(', $notifier);
+        $this->assertStringNotContainsString('KisaraAppPushPayload::visible(', $notifier);
+        $this->assertStringNotContainsString("'topic' => \$topic", $notifier, 'a mail.new topic holds the address: log the push type only');
     }
 
     public function test_batch_sends_to_every_token_and_logs_started_and_completed(): void

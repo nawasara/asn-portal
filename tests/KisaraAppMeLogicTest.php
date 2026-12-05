@@ -44,6 +44,20 @@ class KisaraAppMeLogicTest extends TestCase
         $this->assertFalse(KisaraAppIdentity::eligibility([], true)['eligible']);
     }
 
+    public function test_an_account_that_is_not_eligible_loses_its_push_devices(): void
+    {
+        $this->assertTrue(KisaraAppIdentity::revokesDevices(KisaraAppIdentity::eligibility(['preferred_username' => self::NIP], false)));
+        $this->assertTrue(KisaraAppIdentity::revokesDevices(KisaraAppIdentity::eligibility(['preferred_username' => 'admin'], true)));
+        $this->assertFalse(KisaraAppIdentity::revokesDevices(KisaraAppIdentity::eligibility(['preferred_username' => self::NIP], true)));
+        $this->assertFalse(KisaraAppIdentity::revokesDevices(KisaraAppIdentity::eligibility(['preferred_username' => self::NIP], null)), 'not yet in the snapshot is not disabled');
+    }
+
+    public function test_me_revokes_every_device_when_not_eligible(): void
+    {
+        $controller = file_get_contents(__DIR__.'/../src/Http/Api/KisaraApp/MeController.php');
+        $this->assertMatchesRegularExpression('#KisaraAppIdentity::revokesDevices\(\$decision\)[^;]*\n[^;]*->revokeAll\(\$sub\)#', $controller);
+    }
+
     public function test_present_returns_only_name_nip_opd_and_initials(): void
     {
         $claims = ['preferred_username' => self::NIP, 'name' => 'Budi Contoh', 'email' => 'x@example.test', 'sub' => 's-1', 'roles' => ['admin']];

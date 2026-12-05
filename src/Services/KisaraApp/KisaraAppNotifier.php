@@ -28,7 +28,7 @@ class KisaraAppNotifier
     }
 
     /**
-     * @param  array<string, mixed>  $data  deep-link ids stored on the inbox row; `id` (when present) is the push `id`
+     * @param  array<string, mixed>  $data  deep-link ids stored on the inbox row; `id` (when present and free of personal data) is the push `id`, else the inbox row id
      * @param  string|null  $exceptSessionId  skip the device registered with this Keycloak session (the phone that caused the event)
      * @return Notification|null  the inbox row, or null when it could not be written
      */
@@ -45,13 +45,13 @@ class KisaraAppNotifier
                 'data' => $data === [] ? null : $data,
             ]);
         } catch (\Throwable $e) {
-            Log::error('kisara_app.notification.inbox_failed', ['topic' => $topic, 'error' => $e::class]);
+            Log::error('kisara_app.notification.inbox_failed', ['topic' => KisaraAppPushPayload::pushType($topic), 'error' => $e::class]);
         }
 
         try {
             $channel = NotificationTopics::channelFor($topic);
             if ($channel === null) {
-                Log::warning('kisara_app.notification.unknown_topic', ['topic' => $topic]);
+                Log::warning('kisara_app.notification.unknown_topic', ['topic' => KisaraAppPushPayload::pushType($topic)]);
 
                 return $row;
             }
@@ -60,10 +60,14 @@ class KisaraAppNotifier
                 return $row;
             }
 
-            $id = isset($data['id']) && is_scalar($data['id']) ? (string) $data['id'] : null;
-            $this->push($sub, 'notification', $title, $body, KisaraAppPushPayload::visible($topic, $id, (string) ($row?->id ?? '')), $channel, $exceptSessionId);
+            $push = KisaraAppPushPayload::forNotification($topic, $title, $body, $data, (string) ($row?->id ?? ''));
+            if ($push['scrubbed']) {
+                // The sender of this topic put personal data in its text; it never reaches FCM.
+                Log::warning('kisara_app.notification.personal_data_scrubbed', ['topic' => KisaraAppPushPayload::pushType($topic)]);
+            }
+            $this->push($sub, 'notification', $push['title'], $push['body'], $push['data'], $channel, $exceptSessionId);
         } catch (\Throwable $e) {
-            Log::error('kisara_app.notification.push_failed', ['topic' => $topic, 'error' => $e::class]);
+            Log::error('kisara_app.notification.push_failed', ['topic' => KisaraAppPushPayload::pushType($topic), 'error' => $e::class]);
         }
 
         return $row;

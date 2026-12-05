@@ -9,6 +9,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Log;
 use Nawasara\AsnPortal\Services\MailboxDirectory;
 use Nawasara\AsnPortal\Services\PortalAudit;
+use Nawasara\AsnPortal\Support\MailNotify;
 
 /**
  * Server-to-server checks for Kisara Mail, behind its nws_ token.
@@ -68,7 +69,7 @@ class MailServiceController extends Controller
         try {
             $audit->recordOrFail(PortalAudit::MAILBOX_PGP_EVENT, $data['sub'], null, $extra);
         } catch (\Throwable $e) {
-            Log::error('asn-portal: pgp revocation audit write failed', ['mailbox' => $extra['mailbox'], 'error' => class_basename($e)]);
+            Log::error('asn-portal: pgp revocation audit write failed', ['mailbox' => MailNotify::mask($extra['mailbox']), 'error' => class_basename($e)]);
 
             return response()->json(['error' => ['code' => 'audit_unavailable', 'message' => 'Pencatatan sedang tidak tersedia.']], 503);
         }

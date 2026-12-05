@@ -14,6 +14,7 @@ use Livewire\Livewire;
 use Nawasara\AsnPortal\Http\Api\AppIconController;
 use Nawasara\AsnPortal\Livewire\App\Section\Table;
 use Nawasara\AsnPortal\Support\ClientList;
+use Nawasara\AsnPortal\Support\KisaraAppRateLimit;
 use Symfony\Component\Finder\Finder;
 
 /**
@@ -249,12 +250,12 @@ class AsnPortalServiceProvider extends ServiceProvider
                 ->by(is_string($sub) && $sub !== '' ? 'asn-portal:'.$sub : 'asn-portal-ip:'.$request->ip());
         });
 
-        // Kisara mobile app: per employee (sub), like the account routes.
+        // Kisara mobile app: per employee (sub), 60 per minute by default (NFR-S02).
         RateLimiter::for('nawasara-kisara-app', function (Request $request) {
             $sub = $request->attributes->get('staff_sub');
 
-            return Limit::perMinute((int) config('nawasara-asn-portal.kisara_app.rate_limit_per_minute', 120))
-                ->by(is_string($sub) && $sub !== '' ? 'kisara-app:'.$sub : 'kisara-app-ip:'.$request->ip());
+            return Limit::perMinute(KisaraAppRateLimit::perMinute(config('nawasara-asn-portal.kisara_app.rate_limit_per_minute')))
+                ->by(KisaraAppRateLimit::key(is_string($sub) ? $sub : null, (string) $request->ip()));
         });
 
         // Test notification: 3 per hour per employee. Each one reaches real phones.
@@ -388,6 +389,14 @@ class AsnPortalServiceProvider extends ServiceProvider
                 ->call(fn () => app(\Nawasara\AsnPortal\Services\KisaraApp\KnownLoginCleanup::class)->run())
                 ->name('nawasara-asn-portal:prune-kisara-app-known-logins')
                 ->dailyAt('03:55')
+                ->timezone('Asia/Jakarta')
+                ->withoutOverlapping(30);
+
+            // Push devices not seen for KISARA_APP_DEVICE_STALE_DAYS (35) are deleted (SR-01).
+            $this->app->make(Schedule::class)
+                ->call(fn () => app(\Nawasara\AsnPortal\Services\KisaraApp\DeviceCleanup::class)->run())
+                ->name('nawasara-asn-portal:prune-kisara-app-devices')
+                ->dailyAt('04:00')
                 ->timezone('Asia/Jakarta')
                 ->withoutOverlapping(30);
 

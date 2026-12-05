@@ -55,15 +55,24 @@ final class MailNotify
         return NotificationTopics::mailKey($address);
     }
 
-    public static function body(string $address, int $count): string
+    /**
+     * No address: the text reaches FCM and the lock screen (NFR-S05). The
+     * inbox row's type (`mail.new:<address>`) still tells the app, over the
+     * token-protected API, which mailbox it was.
+     */
+    public static function body(int $count): string
     {
-        return $count.' email baru di '.$address;
+        return $count.' email baru di kotak surat Anda';
     }
 
-    /** @return array{type: string, id: string} */
-    public static function data(string $address): array
+    /**
+     * No `id`, so the push carries the inbox row id instead of the address.
+     *
+     * @return array{type: string}
+     */
+    public static function data(): array
     {
-        return ['type' => 'mail', 'id' => $address];
+        return ['type' => 'mail'];
     }
 
     /** Domain part only: the full address is personal data and is never logged. */
@@ -72,5 +81,19 @@ final class MailNotify
         $at = strrpos($address, '@');
 
         return $at === false ? '' : substr($address, $at + 1);
+    }
+
+    /**
+     * Log form of an address when the domain alone is not enough to follow
+     * a case: first letter and domain (`b***@ponorogo.go.id`).
+     */
+    public static function mask(string $address): string
+    {
+        $at = strrpos($address, '@');
+        if ($at === false || $at === 0) {
+            return '***';
+        }
+
+        return substr($address, 0, 1).'***@'.substr($address, $at + 1);
     }
 }

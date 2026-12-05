@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Log;
 use Nawasara\AsnPortal\Services\KisaraApp\AppSettings;
+use Nawasara\AsnPortal\Services\KisaraApp\KisaraAppRevoker;
 use Nawasara\AsnPortal\Services\KisaraApp\ModuleAccess;
 use Nawasara\AsnPortal\Support\KisaraAppIdentity;
 use Nawasara\Keycloak\Models\KeycloakUser;
@@ -17,11 +18,16 @@ use Nawasara\Keycloak\Models\KeycloakUser;
  * Who is this, and may they use the Kisara mobile app? Only an active ASN
  * gets 200; anyone else gets 403 `not_eligible` (never 404, so the app can
  * tell "not allowed" from "no such route"). The app then clears and revokes
- * its token. Identity comes from the verified token only.
+ * its token, and every push device of the account is revoked here. Identity
+ * comes from the verified token only.
  */
 class MeController extends Controller
 {
-    public function __construct(private readonly ModuleAccess $modules, private readonly AppSettings $settings) {}
+    public function __construct(
+        private readonly ModuleAccess $modules,
+        private readonly AppSettings $settings,
+        private readonly KisaraAppRevoker $revoker,
+    ) {}
 
     public function __invoke(Request $request): JsonResponse
     {
@@ -34,6 +40,13 @@ class MeController extends Controller
         if (! $decision['eligible']) {
             // No NIP or name in the log line: sub is enough to find the account.
             Log::info('kisara_app.me not_eligible', ['reason' => $decision['reason'], 'sub' => $claims['sub'] ?? null]);
+
+            // Its phones must stop showing this account's notices (SR-01).
+            // The revoker never throws and logs its own count.
+            $sub = (string) ($claims['sub'] ?? '');
+            if ($sub !== '' && KisaraAppIdentity::revokesDevices($decision)) {
+                $this->revoker->revokeAll($sub);
+            }
 
             return response()->json([
                 'error' => ['code' => 'not_eligible', 'message' => 'Akun ini tidak dapat memakai aplikasi Kisara.'],
