@@ -1,4 +1,7 @@
-@php($pending = collect($this->announcements->items())->contains(fn ($a) => in_array($a->status, ['queued', 'sending'], true)))
+{{-- Block form on purpose: the inline form mixed with the block below makes Blade swallow the HTML in between as PHP. --}}
+@php
+    $pending = collect($this->announcements->items())->contains(fn ($a) => in_array($a->status, ['queued', 'sending'], true));
+@endphp
 <div class="mb-8" @if ($pending) wire:poll.10s="refreshRows" @endif>
     <x-nawasara-ui::page-header title="Pengumuman"
         description="Kabar dari Diskominfo ke kotak kabar aplikasi Kisara, dengan push ke HP yang menyalakan sakelar Pengumuman."
