@@ -59,6 +59,20 @@ class KisaraAppMeLogicTest extends TestCase
         $this->assertNull(KisaraAppIdentity::nip(self::reviewer()), 'the reviewer has no NIP');
     }
 
+    public function test_reviewer_is_read_from_claims_shaped_like_the_verifier_builds_them(): void
+    {
+        // CitizenJwtVerifier does `(array) JWT::decode(...)`: only the top level
+        // is an array, realm_access stays an object.
+        $claims = (array) json_decode('{"sub":"sub-r","preferred_username":"peninjau-kisara","realm_access":{"roles":["offline_access","kisara-store-reviewer"]}}');
+        $this->assertIsObject($claims['realm_access']);
+        $this->assertTrue(KisaraAppIdentity::isReviewer($claims));
+        $this->assertSame(KisaraAppIdentity::REVIEWER_NIP, KisaraAppIdentity::appNip($claims));
+
+        $admin = (array) json_decode('{"sub":"sub-a","preferred_username":"admin","realm_access":{"roles":["offline_access"]}}');
+        $this->assertFalse(KisaraAppIdentity::isReviewer($admin));
+        $this->assertSame(KisaraAppIdentity::NOT_ASN, KisaraAppIdentity::eligibility($admin, true)['reason']);
+    }
+
     public function test_reviewer_role_never_changes_how_an_asn_is_seen(): void
     {
         $asn = self::reviewer(self::NIP);

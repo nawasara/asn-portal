@@ -113,9 +113,13 @@ final class KisaraAppIdentity
         if (self::nip($claims) !== null) {
             return false;
         }
-        $roles = $claims['realm_access']['roles'] ?? null;
+        // The verifier only casts the top level to an array: realm_access is
+        // an object in real requests, an array in hand-built claims.
+        $access = $claims['realm_access'] ?? null;
+        $access = is_object($access) ? (array) $access : $access;
+        $roles = is_array($access) ? ($access['roles'] ?? null) : null;
 
-        return is_array($claims['realm_access'] ?? null) && is_array($roles) && in_array(self::REVIEW_ROLE, $roles, true);
+        return is_array($roles) && in_array(self::REVIEW_ROLE, $roles, true);
     }
 
     /**

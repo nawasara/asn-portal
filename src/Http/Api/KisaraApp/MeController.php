@@ -37,7 +37,10 @@ class MeController extends Controller
         $claims = (array) $request->attributes->get('staff_claims', []);
         $nip = KisaraAppIdentity::appNip($claims);
 
-        $enabled = KisaraAppIdentity::nip($claims) !== null ? KeycloakUser::where('username', $nip)->value('enabled') : null;
+        // The snapshot is keyed by username: the NIP for an ASN, the account
+        // name for the store reviewer, so a disabled reviewer is refused too.
+        $username = $nip !== null && is_string($claims['preferred_username'] ?? null) ? $claims['preferred_username'] : null;
+        $enabled = $username !== null ? KeycloakUser::where('username', $username)->value('enabled') : null;
         $decision = KisaraAppIdentity::eligibility($claims, $enabled === null ? null : (bool) $enabled);
 
         if (! $decision['eligible']) {
