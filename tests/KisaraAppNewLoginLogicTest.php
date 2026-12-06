@@ -313,6 +313,30 @@ class KisaraAppNewLoginLogicTest extends TestCase
     }
 
     /** @return array{sub: string, client_id: string, session_id: ?string, ip: string, time_ms: int} */
+    // --- stored read point ------------------------------------------------
+
+    public function test_stored_read_point_accepts_the_string_the_redis_store_returns(): void
+    {
+        // Laravel's redis cache store keeps numbers unserialized, so an int
+        // written with Cache::forever() comes back as a string of digits.
+        $this->assertSame(1_796_522_520_940, KisaraAppNewLogin::storedReadPoint('1796522520940'));
+        $this->assertSame(1_796_522_520_940, KisaraAppNewLogin::storedReadPoint(1_796_522_520_940));
+    }
+
+    public function test_stored_read_point_rejects_anything_else(): void
+    {
+        foreach ([null, false, '', 'abc', '12a', '-5', '0', 0, -5, 1.5, '1.5', ' 12', []] as $value) {
+            $this->assertNull(KisaraAppNewLogin::storedReadPoint($value), var_export($value, true));
+        }
+    }
+
+    public function test_detector_reads_the_stored_read_point_through_the_parser(): void
+    {
+        $source = (string) file_get_contents(dirname(__DIR__).'/src/Services/KisaraApp/NewLoginDetector.php');
+
+        $this->assertStringContainsString('KisaraAppNewLogin::storedReadPoint(Cache::get(self::READ_POINT_KEY))', $source);
+    }
+
     private function event(string $client, string $ip, int $time): array
     {
         return ['sub' => self::SUB, 'client_id' => $client, 'session_id' => 'sess-1', 'ip' => $ip, 'time_ms' => $time];

@@ -53,8 +53,7 @@ class NewLoginDetector
             return null;
         }
 
-        $stored = Cache::get(self::READ_POINT_KEY);
-        $readPoint = is_int($stored) ? $stored : null;
+        $readPoint = KisaraAppNewLogin::storedReadPoint(Cache::get(self::READ_POINT_KEY));
 
         try {
             $step = KisaraAppNewLogin::step(
