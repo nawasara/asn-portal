@@ -107,7 +107,7 @@ final class KisaraAppNewLogin
             return $stored > 0 ? $stored : null;
         }
 
-        if (is_string($stored) && preg_match('/^[1-9]\d{0,18}$/', $stored) === 1) {
+        if (is_string($stored) && preg_match('/^[1-9]\d{0,18}\z/', $stored) === 1) {
             $value = filter_var($stored, FILTER_VALIDATE_INT);
 
             return $value === false ? null : $value;

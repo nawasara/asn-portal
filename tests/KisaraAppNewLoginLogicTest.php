@@ -312,7 +312,6 @@ class KisaraAppNewLoginLogicTest extends TestCase
         ];
     }
 
-    /** @return array{sub: string, client_id: string, session_id: ?string, ip: string, time_ms: int} */
     // --- stored read point ------------------------------------------------
 
     public function test_stored_read_point_accepts_the_string_the_redis_store_returns(): void
@@ -325,7 +324,7 @@ class KisaraAppNewLoginLogicTest extends TestCase
 
     public function test_stored_read_point_rejects_anything_else(): void
     {
-        foreach ([null, false, '', 'abc', '12a', '-5', '0', 0, -5, 1.5, '1.5', ' 12', []] as $value) {
+        foreach ([null, false, '', 'abc', '12a', '-5', '0', 0, -5, 1.5, '1.5', ' 12', "12\n", []] as $value) {
             $this->assertNull(KisaraAppNewLogin::storedReadPoint($value), var_export($value, true));
         }
     }
@@ -337,6 +336,7 @@ class KisaraAppNewLoginLogicTest extends TestCase
         $this->assertStringContainsString('KisaraAppNewLogin::storedReadPoint(Cache::get(self::READ_POINT_KEY))', $source);
     }
 
+    /** @return array{sub: string, client_id: string, session_id: ?string, ip: string, time_ms: int} */
     private function event(string $client, string $ip, int $time): array
     {
         return ['sub' => self::SUB, 'client_id' => $client, 'session_id' => 'sess-1', 'ip' => $ip, 'time_ms' => $time];
