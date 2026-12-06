@@ -4,6 +4,7 @@ namespace Nawasara\AsnPortal\Services\KisaraApp;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Nawasara\AsnPortal\Support\KisaraAppIdentity;
 use Nawasara\AsnPortal\Support\KisaraAppUsagePresenter;
 
 /**
@@ -40,17 +41,25 @@ class UsageSummary
 
     private function compute(): array
     {
+        // The store reviewer (D-15) is not an ASN: left out of every count.
+        $reviewerSubs = DB::table('nawasara_kisara_app_devices')
+            ->where('nip', KisaraAppIdentity::REVIEWER_NIP)
+            ->select('sub');
+
         $devices = DB::table('nawasara_kisara_app_devices')
+            ->where('nip', '!=', KisaraAppIdentity::REVIEWER_NIP)
             ->selectRaw('COUNT(*) as total, SUM(CASE WHEN revoked_at IS NULL THEN 1 ELSE 0 END) as active')
             ->first();
 
         $activeAsn = DB::table('nawasara_kisara_app_devices')
             ->where('last_seen_at', '>=', now()->subDays(self::ACTIVE_DAYS))
+            ->where('nip', '!=', KisaraAppIdentity::REVIEWER_NIP)
             ->distinct()
             ->count('sub');
 
         $types = DB::table('nawasara_kisara_app_notifications')
             ->where('created_at', '>=', now()->subDays(self::NOTIFICATION_DAYS))
+            ->whereNotIn('sub', $reviewerSubs)
             ->selectRaw('type, COUNT(*) as total, SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END) as unread')
             ->groupBy('type')
             ->get()

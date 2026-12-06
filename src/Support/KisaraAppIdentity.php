@@ -16,6 +16,21 @@ final class KisaraAppIdentity
     public const ACCOUNT_DISABLED = 'account_disabled';
 
     /**
+     * Realm role of the Google Play reviewer account (D-15). Keycloak signs
+     * that account in with a local password (simashebat-authenticator 2.5.0)
+     * and puts the role in `realm_access.roles` of its token.
+     */
+    public const REVIEW_ROLE = 'kisara-store-reviewer';
+
+    /**
+     * Stand-in NIP for the reviewer on endpoints keyed by NIP (launcher,
+     * devices, mailboxes). A NIP starts with a birth date, so eighteen zeros
+     * is never a real one: access checks find no rows (generic catalog, no
+     * VPN, no mailbox). It never leaves the API (`present()` gives null).
+     */
+    public const REVIEWER_NIP = '000000000000000000';
+
+    /**
      * The employee realm signs in with the NIP (18 digits) as username, so a
      * username of any other shape is not an ASN (admin, service account).
      * `$accountEnabled` is the Keycloak snapshot flag; null means the account
@@ -27,7 +42,7 @@ final class KisaraAppIdentity
      */
     public static function eligibility(array $claims, ?bool $accountEnabled): array
     {
-        if (self::nip($claims) === null) {
+        if (self::appNip($claims) === null) {
             return ['eligible' => false, 'reason' => self::NOT_ASN];
         }
 
@@ -84,6 +99,37 @@ final class KisaraAppIdentity
     {
         $username = $claims['preferred_username'] ?? null;
 
-        return is_string($username) && preg_match('/^\d{18}$/', $username) === 1 ? $username : null;
+        return is_string($username) && preg_match('/^\d{18}$/', $username) === 1 && $username !== self::REVIEWER_NIP ? $username : null;
+    }
+
+    /**
+     * The store reviewer: a token holding REVIEW_ROLE whose username is not a
+     * NIP. The role never changes how a real ASN is seen.
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    public static function isReviewer(array $claims): bool
+    {
+        if (self::nip($claims) !== null) {
+            return false;
+        }
+        // The verifier only casts the top level to an array: realm_access is
+        // an object in real requests, an array in hand-built claims.
+        $access = $claims['realm_access'] ?? null;
+        $access = is_object($access) ? (array) $access : $access;
+        $roles = is_array($access) ? ($access['roles'] ?? null) : null;
+
+        return is_array($roles) && in_array(self::REVIEW_ROLE, $roles, true);
+    }
+
+    /**
+     * The NIP the app endpoints key on: the ASN's own NIP, REVIEWER_NIP for
+     * the store reviewer, null for anyone else (refused).
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    public static function appNip(array $claims): ?string
+    {
+        return self::nip($claims) ?? (self::isReviewer($claims) ? self::REVIEWER_NIP : null);
     }
 }

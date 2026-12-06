@@ -23,7 +23,7 @@ class LauncherController extends Controller
 {
     public function __invoke(Request $request, LauncherCatalog $catalog): JsonResponse|Response
     {
-        $nip = KisaraAppIdentity::nip((array) $request->attributes->get('staff_claims', []));
+        $nip = KisaraAppIdentity::appNip((array) $request->attributes->get('staff_claims', []));
 
         if ($nip === null) {
             return response()->json([

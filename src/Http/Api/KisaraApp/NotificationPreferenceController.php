@@ -84,7 +84,7 @@ class NotificationPreferenceController extends Controller
     {
         $claims = (array) $request->attributes->get('staff_claims', []);
 
-        return [(string) ($claims['sub'] ?? ''), KisaraAppIdentity::nip($claims)];
+        return [(string) ($claims['sub'] ?? ''), KisaraAppIdentity::appNip($claims)];
     }
 
     private function notEligible(): JsonResponse
