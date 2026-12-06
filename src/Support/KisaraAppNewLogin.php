@@ -94,6 +94,29 @@ final class KisaraAppNewLogin
     }
 
     /**
+     * The read point as stored in the cache, or null when there is none.
+     *
+     * Laravel's redis cache store keeps numbers unserialized, so the int
+     * written by Cache::forever() comes back as a string of digits. Reading
+     * only ints treated every run as the first one: the read point was reset
+     * to "now" every 30 s and no sign-in was ever read.
+     */
+    public static function storedReadPoint(mixed $stored): ?int
+    {
+        if (is_int($stored)) {
+            return $stored > 0 ? $stored : null;
+        }
+
+        if (is_string($stored) && preg_match('/^[1-9]\d{0,18}\z/', $stored) === 1) {
+            $value = filter_var($stored, FILTER_VALIDATE_INT);
+
+            return $value === false ? null : $value;
+        }
+
+        return null;
+    }
+
+    /**
      * One run's read. `$readPoint` is the stored epoch-ms or null when none
      * is stored: then the read point becomes `$nowMs` and nothing is read,
      * so a first run (or a lost cache) does not replay history at everyone.
