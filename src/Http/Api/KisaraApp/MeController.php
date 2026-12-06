@@ -35,9 +35,9 @@ class MeController extends Controller
     public function __invoke(Request $request): JsonResponse
     {
         $claims = (array) $request->attributes->get('staff_claims', []);
-        $nip = KisaraAppIdentity::nip($claims);
+        $nip = KisaraAppIdentity::appNip($claims);
 
-        $enabled = $nip !== null ? KeycloakUser::where('username', $nip)->value('enabled') : null;
+        $enabled = KisaraAppIdentity::nip($claims) !== null ? KeycloakUser::where('username', $nip)->value('enabled') : null;
         $decision = KisaraAppIdentity::eligibility($claims, $enabled === null ? null : (bool) $enabled);
 
         if (! $decision['eligible']) {
@@ -64,7 +64,9 @@ class MeController extends Controller
             'modules' => $modules,
             'min_version_code' => $this->settings->minVersionCode(),
             'recommended_version_code' => $this->settings->recommendedVersionCode(),
-            'teasers' => $this->teasers($sub, $modules),
+            // The reviewer never sees the attendance teaser: its interest would
+            // move the count shown to BKPSDM.
+            'teasers' => KisaraAppIdentity::isReviewer($claims) ? KisaraAppTeasers::present(null) : $this->teasers($sub, $modules),
         ];
 
         return response()->json(['data' => $data]);

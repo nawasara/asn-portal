@@ -30,7 +30,7 @@ class DeviceController extends Controller
     {
         $claims = (array) $request->attributes->get('staff_claims', []);
         $sub = (string) ($claims['sub'] ?? '');
-        $nip = KisaraAppIdentity::nip($claims);
+        $nip = KisaraAppIdentity::appNip($claims);
 
         if ($sub === '' || $nip === null) {
             return response()->json([
