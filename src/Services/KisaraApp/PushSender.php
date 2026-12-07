@@ -4,8 +4,8 @@ namespace Nawasara\AsnPortal\Services\KisaraApp;
 
 /**
  * Seam between the notifier and the push provider. The container binds this
- * to FcmPushSender today; moving Kisara Mobile to its own Firebase project
- * (decision D-10) means rebinding it, nothing else.
+ * to FcmPushSender over KisaraFcmChannel: the app's own Firebase project,
+ * Vault group `fcm-kisara` (T-42). Hub warga keeps its own `fcm` channel.
  */
 interface PushSender
 {

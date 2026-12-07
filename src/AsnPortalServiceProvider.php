@@ -33,9 +33,9 @@ class AsnPortalServiceProvider extends ServiceProvider
         $this->app->singleton(Services\KeycloakDirectory::class);
         $this->app->singleton(Services\KisaraAccess::class);
 
-        // The push provider behind Kisara Mobile notifications. Rebind this
-        // to move the app to its own Firebase project (decision D-10).
-        $this->app->singleton(Services\KisaraApp\PushSender::class, Services\KisaraApp\FcmPushSender::class);
+        // The push provider behind Kisara Mobile notifications: the app's own
+        // Firebase project, Vault group `fcm-kisara` (T-42, ends D-10).
+        $this->app->singleton(Services\KisaraApp\PushSender::class, fn () => new Services\KisaraApp\FcmPushSender(new Services\KisaraApp\KisaraFcmChannel));
 
         // Codes are HMAC'd with the app key, so a cache dump alone does not
         // reveal them.

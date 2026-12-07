@@ -9,7 +9,8 @@ use Nawasara\Notification\Exceptions\PermanentNotificationFailure;
 use Nawasara\Notification\Services\NotificationPayload;
 
 /**
- * PushSender over nawasara/notification's FcmChannel (Vault group `fcm`),
+ * PushSender over nawasara/notification's FcmChannel (for Kisara:
+ * KisaraFcmChannel, Vault group `fcm-kisara`),
  * called the same way Hub warga does: the channel's own `send()` with
  * `push_data` and `push_channel` in the payload context.
  *
