@@ -65,6 +65,15 @@ return [
             'page_size' => (int) env('KISARA_APP_NEW_LOGIN_PAGE_SIZE', 100),
             'max_events_per_run' => (int) env('KISARA_APP_NEW_LOGIN_MAX_PER_RUN', 500),
         ],
+        // Sign-in approval (FR-27). The on/off switch is on the Aplikasi
+        // Kisara page (database), not here. min_version_code is the first
+        // app build that can answer a request; unset means no build
+        // qualifies (fail closed) until the release that ships it is named.
+        'login_approval' => [
+            'min_version_code' => env('KISARA_APP_LOGIN_APPROVAL_MIN_VERSION_CODE'),
+            // Keycloak calls per minute per caller IP (/login-approval/*).
+            'rate_limit_per_minute' => (int) env('KISARA_APP_LOGIN_APPROVAL_RATE_PER_MINUTE', 600),
+        ],
     ],
 
     /*
@@ -204,6 +213,14 @@ return [
                 'label' => 'Kisara Mobile: Uji coba',
                 'short' => 'Uji coba',
                 'description' => 'Modul uji coba di aplikasi Kisara Mobile',
+                'opd_override' => false,
+            ],
+            // Pilot group of sign-in approval (FR-27): used while the admin
+            // switch `login_approval` is on `pilot`.
+            'kisara-app-login-approval' => [
+                'label' => 'Kisara Mobile: Persetujuan masuk',
+                'short' => 'Persetujuan masuk',
+                'description' => 'Grup uji coba persetujuan masuk lewat aplikasi Kisara (pengganti kode OTP)',
                 'opd_override' => false,
             ],
         ],

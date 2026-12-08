@@ -5,6 +5,7 @@ use Nawasara\AsnPortal\Http\Api\KisaraApp\AttendanceInterestController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\DeviceController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\HomeController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\LauncherController;
+use Nawasara\AsnPortal\Http\Api\KisaraApp\LoginApprovalController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\MeController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\NotificationController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\NotificationPreferenceController;
@@ -39,6 +40,10 @@ Route::patch('/notification-preferences', [NotificationPreferenceController::cla
 // Attendance teaser (FR-26): 404 while the admin switch is off.
 Route::put('/teasers/attendance/interest', [AttendanceInterestController::class, 'store'])->name('teasers.attendance.interest.store');
 Route::delete('/teasers/attendance/interest', [AttendanceInterestController::class, 'destroy'])->name('teasers.attendance.interest.destroy');
+
+// Sign-in approval (FR-27): only the caller's own requests.
+Route::get('/login-approvals/pending', [LoginApprovalController::class, 'pending'])->name('login-approvals.pending');
+Route::post('/login-approvals/{id}', [LoginApprovalController::class, 'answer'])->where('id', '[^/]{1,64}')->name('login-approvals.answer');
 
 // GET /kisara-app/public/config is NOT here: it needs no token and lives in a
 // separate group in AsnPortalServiceProvider (routes/kisara-app-public.php).

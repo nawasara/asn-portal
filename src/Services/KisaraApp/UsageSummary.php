@@ -5,6 +5,8 @@ namespace Nawasara\AsnPortal\Services\KisaraApp;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Nawasara\AsnPortal\Support\KisaraAppIdentity;
+use Nawasara\AsnPortal\Support\KisaraAppLoginApproval;
+use Nawasara\AsnPortal\Support\KisaraAppLoginApprovalView;
 use Nawasara\AsnPortal\Support\KisaraAppUsagePresenter;
 
 /**
@@ -17,6 +19,9 @@ use Nawasara\AsnPortal\Support\KisaraAppUsagePresenter;
  *  - notifications: range on `created_at` served by
  *    nawasara_kisara_app_notifications_created_index, then GROUP BY type.
  *  - attendance interest: COUNT(*) of <= ~12k rows (one per ASN, FR-26).
+ *  - sign-in approvals (FR-27): range on `created_at` served by
+ *    nawasara_kisara_app_login_approvals_created_index, GROUP BY status,
+ *    reason. The table keeps exactly the 30 days counted.
  */
 class UsageSummary
 {
@@ -68,6 +73,27 @@ class UsageSummary
 
         $attendanceInterest = app(AttendanceInterest::class)->total();
 
-        return KisaraAppUsagePresenter::present((array) $devices, $activeAsn, $types, $attendanceInterest) + ['generated_at' => now()->getTimestamp()];
+        return KisaraAppUsagePresenter::present((array) $devices, $activeAsn, $types, $attendanceInterest)
+            + ['login_approvals' => $this->loginApprovals(), 'generated_at' => now()->getTimestamp()];
+    }
+
+    /** 30-day sign-in approval counts; zeros when the table is not there yet. */
+    private function loginApprovals(): array
+    {
+        try {
+            $now = now();
+            $rows = DB::table('nawasara_kisara_app_login_approvals')
+                ->where('created_at', '>=', $now->copy()->subDays(KisaraAppLoginApproval::RETENTION_DAYS))
+                ->selectRaw('status, reason, COUNT(*) as total, SUM(CASE WHEN started_pause THEN 1 ELSE 0 END) as pauses, SUM(CASE WHEN status = ? AND expires_at <= ? THEN 1 ELSE 0 END) as stale', [KisaraAppLoginApproval::PENDING, $now])
+                ->groupBy('status', 'reason')
+                ->get()
+                ->map(fn ($row) => (array) $row)
+                ->all();
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('kisara_app.usage login approvals failed', ['error' => $e::class]);
+            $rows = [];
+        }
+
+        return KisaraAppLoginApprovalView::stats($rows);
     }
 }

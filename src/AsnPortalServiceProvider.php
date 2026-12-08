@@ -172,6 +172,13 @@ class AsnPortalServiceProvider extends ServiceProvider
             ->name('nawasara-asn-portal.kisara-app.')
             ->group(__DIR__.'/../routes/kisara-app.php');
 
+        // Sign-in approval for Keycloak (FR-27, NFR-S12): its own nws_ token
+        // and scope, never a user token. Keycloak waits 2 seconds at most.
+        Route::prefix((string) config('nawasara-api.route.prefix', 'api/v1').'/login-approval')
+            ->middleware(['api', 'api.auth', 'scope:asn-portal.login-approval', 'api.log', 'throttle:nawasara-login-approval'])
+            ->name('nawasara-asn-portal.login-approval.')
+            ->group(__DIR__.'/../routes/login-approval.php');
+
         // Shared Kisara endpoints (9-dot launcher), outside /asn-portal: the
         // three products ask for "the Kisara menu", not for a portal page.
         // Scope and rate limit are set per route in routes/kisara.php.
@@ -230,6 +237,11 @@ class AsnPortalServiceProvider extends ServiceProvider
         );
 
         $this->app->make(\Nawasara\Api\Support\ScopeRegistry::class)->register(
+            'asn-portal.login-approval',
+            'Buat, baca, dan batalkan permintaan persetujuan masuk lewat aplikasi Kisara (FR-27). Hanya untuk Keycloak (simashebat-authenticator); wajib IP allow-list, jangan digabung dengan scope lain.',
+        );
+
+        $this->app->make(\Nawasara\Api\Support\ScopeRegistry::class)->register(
             'asn-portal.staff.email.write',
             'Perbarui email akun Kisara ASN berdasarkan NIP, saat email diubah di SIMAS Hebat. Hanya untuk server SIMAS Hebat; wajib IP allow-list, jangan digabung dengan scope lain.',
         );
@@ -264,6 +276,11 @@ class AsnPortalServiceProvider extends ServiceProvider
 
             return Limit::perHour(3)->by(is_string($sub) && $sub !== '' ? 'kisara-app-test:'.$sub : 'kisara-app-test-ip:'.$request->ip());
         });
+
+        // Sign-in approval: one caller (Keycloak), one POST per sign-in that
+        // passes the password step plus polling every 2 s while it waits.
+        RateLimiter::for('nawasara-login-approval', fn (Request $request) => Limit::perMinute((int) config('nawasara-asn-portal.kisara_app.login_approval.rate_limit_per_minute', 600))
+            ->by('login-approval:'.$request->ip()));
 
         // Kisara mobile app, public config: no token, so per IP.
         RateLimiter::for('nawasara-kisara-app-public', fn (Request $request) => Limit::perMinute((int) config('nawasara-asn-portal.kisara_app.public_rate_limit_per_minute', 60))
@@ -397,6 +414,15 @@ class AsnPortalServiceProvider extends ServiceProvider
                 ->call(fn () => app(\Nawasara\AsnPortal\Services\KisaraApp\DeviceCleanup::class)->run())
                 ->name('nawasara-asn-portal:prune-kisara-app-devices')
                 ->dailyAt('04:00')
+                ->timezone('Asia/Jakarta')
+                ->withoutOverlapping(30);
+
+            // Sign-in approval requests (FR-27): stale pending -> expired,
+            // rows older than 30 days deleted (the admin counts cover 30 days).
+            $this->app->make(Schedule::class)
+                ->call(fn () => app(\Nawasara\AsnPortal\Services\KisaraApp\LoginApprovalCleanup::class)->run())
+                ->name('nawasara-asn-portal:prune-kisara-app-login-approvals')
+                ->dailyAt('04:05')
                 ->timezone('Asia/Jakarta')
                 ->withoutOverlapping(30);
 

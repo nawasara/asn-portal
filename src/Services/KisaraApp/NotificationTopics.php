@@ -58,7 +58,7 @@ final class NotificationTopics
      *
      * @var list<string>
      */
-    public const HIDDEN_LOCKED = ['security.credential_changed'];
+    public const HIDDEN_LOCKED = ['security.credential_changed', 'security.login_approval'];
 
     public const MAIL_GROUP = 'Email baru';
 
