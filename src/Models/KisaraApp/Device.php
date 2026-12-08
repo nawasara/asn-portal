@@ -16,12 +16,13 @@ class Device extends Model
 {
     protected $table = 'nawasara_kisara_app_devices';
 
-    protected $fillable = ['sub', 'nip', 'fcm_token', 'platform', 'app_version_code', 'device_label', 'keycloak_session_id', 'last_seen_at', 'revoked_at'];
+    protected $fillable = ['sub', 'nip', 'fcm_token', 'platform', 'app_version_code', 'has_screen_lock', 'device_label', 'keycloak_session_id', 'last_seen_at', 'revoked_at'];
 
     protected $hidden = ['fcm_token'];
 
     protected $casts = [
         'app_version_code' => 'integer',
+        'has_screen_lock' => 'boolean',
         'last_seen_at' => 'datetime',
         'revoked_at' => 'datetime',
     ];
@@ -41,17 +42,17 @@ class Device extends Model
      *
      * @return array{device: self, outcome: string}
      */
-    public static function register(string $sub, string $nip, string $token, string $platform, ?int $appVersionCode, ?string $label, ?string $sessionId = null): array
+    public static function register(string $sub, string $nip, string $token, string $platform, ?int $appVersionCode, ?string $label, ?string $sessionId = null, ?bool $hasScreenLock = null): array
     {
         try {
-            return DB::transaction(fn () => self::registerLocked($sub, $nip, $token, $platform, $appVersionCode, $label, $sessionId));
+            return DB::transaction(fn () => self::registerLocked($sub, $nip, $token, $platform, $appVersionCode, $label, $sessionId, $hasScreenLock));
         } catch (UniqueConstraintViolationException) {
             // Lost the race on the unique token: the row exists now, so the retry updates it.
-            return DB::transaction(fn () => self::registerLocked($sub, $nip, $token, $platform, $appVersionCode, $label, $sessionId));
+            return DB::transaction(fn () => self::registerLocked($sub, $nip, $token, $platform, $appVersionCode, $label, $sessionId, $hasScreenLock));
         }
     }
 
-    private static function registerLocked(string $sub, string $nip, string $token, string $platform, ?int $appVersionCode, ?string $label, ?string $sessionId = null): array
+    private static function registerLocked(string $sub, string $nip, string $token, string $platform, ?int $appVersionCode, ?string $label, ?string $sessionId = null, ?bool $hasScreenLock = null): array
     {
         $device = self::where('fcm_token', $token)->lockForUpdate()->first() ?? new self(['fcm_token' => $token]);
         $outcome = KisaraAppDevice::outcome(
@@ -72,6 +73,8 @@ class Device extends Model
             'nip' => $nip,
             'platform' => $platform,
             'app_version_code' => $appVersionCode,
+            // Null when the app did not say (builds before FR-27): counts as no lock.
+            'has_screen_lock' => $hasScreenLock,
             'device_label' => $label,
             'last_seen_at' => now(),
             'keycloak_session_id' => $sessionId,

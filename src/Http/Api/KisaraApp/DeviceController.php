@@ -14,7 +14,7 @@ use Nawasara\AsnPortal\Support\KisaraAppIdentity;
 /**
  * Push devices of the signed-in ASN.
  *
- *   POST   /api/v1/kisara-app/devices   { token, platform?, app_version_code?, device_label? }
+ *   POST   /api/v1/kisara-app/devices   { token, platform?, app_version_code?, device_label?, has_screen_lock? }
  *   DELETE /api/v1/kisara-app/devices   { token }
  *
  * Same shape as the citizen app's device endpoint, in a separate table. The
@@ -45,6 +45,8 @@ class DeviceController extends Controller
             'platform' => ['nullable', 'string', 'in:'.implode(',', KisaraAppDevice::PLATFORMS)],
             'app_version_code' => ['nullable', 'integer', 'min:0', 'max:2147483647'],
             'device_label' => ['nullable', 'string', 'max:'.KisaraAppDevice::LABEL_MAX],
+            // FR-27: sign-in approval needs a phone that can confirm with fingerprint or screen lock.
+            'has_screen_lock' => ['nullable', 'boolean'],
         ]);
 
         $result = Device::register(
@@ -55,6 +57,7 @@ class DeviceController extends Controller
             isset($data['app_version_code']) ? (int) $data['app_version_code'] : null,
             $data['device_label'] ?? null,
             KisaraAppDevice::cleanSessionId($claims['sid'] ?? null),
+            isset($data['has_screen_lock']) ? (bool) $data['has_screen_lock'] : null,
         );
 
         $context = [
