@@ -89,4 +89,39 @@
             <x-nawasara-ui::button type="submit" color="primary" wire:loading.attr="disabled" wire:target="saveAttendanceTeaser">Simpan Sakelar</x-nawasara-ui::button>
         </div>
     </form>
+
+    <form wire:submit="saveLoginApproval" class="mt-4 space-y-4 rounded-lg border border-gray-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800">
+        <div class="flex items-start justify-between gap-2">
+            <div>
+                <p class="text-sm font-semibold text-neutral-800 dark:text-neutral-100">Persetujuan masuk lewat aplikasi</p>
+                <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+                    Setelah sandi SIMAS Hebat benar, ASN menyetujui masuk dari HP dengan mencocokkan angka dan sidik jari, menggantikan kode OTP.
+                    Hanya untuk HP dengan aplikasi versi pendukung dan kunci layar aktif; selain itu tetap kode OTP. Uji coba = grup Akses Layanan "Kisara Mobile: Persetujuan masuk".
+                </p>
+            </div>
+            @if ($this->current['login_approval']['value'] === 'all')
+                <x-nawasara-ui::badge color="success">Semua ASN</x-nawasara-ui::badge>
+            @elseif ($this->current['login_approval']['value'] === 'pilot')
+                <x-nawasara-ui::badge color="info">Uji coba</x-nawasara-ui::badge>
+            @else
+                <x-nawasara-ui::badge color="neutral">Mati</x-nawasara-ui::badge>
+            @endif
+        </div>
+
+        <div>
+            <x-nawasara-ui::form.select label="Berlaku untuk" wire:model="loginApproval" placeholder=""
+                :options="['off' => 'Mati', 'pilot' => 'Grup uji coba', 'all' => 'Semua ASN']" />
+            @error('loginApproval') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
+        </div>
+
+        <div>
+            <x-nawasara-ui::form.textarea label="Alasan Perubahan" wire:model="loginApprovalReason" :rows="2" maxlength="200"
+                hint="Wajib, paling banyak 200 karakter. Tercatat di audit bersama nilai lama dan baru." />
+            @error('loginApprovalReason') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
+        </div>
+
+        <div class="flex justify-end">
+            <x-nawasara-ui::button type="submit" color="primary" wire:loading.attr="disabled" wire:target="saveLoginApproval">Simpan Sakelar</x-nawasara-ui::button>
+        </div>
+    </form>
 </div>

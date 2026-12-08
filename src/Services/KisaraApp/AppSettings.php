@@ -119,6 +119,36 @@ class AppSettings
         return true;
     }
 
+    /** Sign-in approval mode (FR-27): off, pilot or all. */
+    public function loginApprovalMode(): string
+    {
+        return (string) $this->all()[Rules::LOGIN_APPROVAL]['value'];
+    }
+
+    /**
+     * Set the sign-in approval mode (FR-27). Same audit and reason rule as
+     * the other switches; saved on its own.
+     *
+     * @return bool false when the mode already had that value (nothing written)
+     *
+     * @throws \InvalidArgumentException when the mode or the reason does not pass the rules
+     */
+    public function saveLoginApproval(string $mode, string $reason, ?int $userId): bool
+    {
+        if (Rules::parseLoginApprovalMode($mode) === null || Rules::validateReason($reason) !== null) {
+            throw new \InvalidArgumentException('Kisara app settings failed validation.');
+        }
+
+        $old = $this->loginApprovalMode();
+        if ($old === $mode) {
+            return false;
+        }
+
+        $this->persist([Rules::LOGIN_APPROVAL => ['old' => $old, 'new' => $mode]], [Rules::LOGIN_APPROVAL => $mode], $reason, $userId);
+
+        return true;
+    }
+
     /**
      * Write the changed rows and their audit entry in one transaction.
      *

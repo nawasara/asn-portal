@@ -21,6 +21,12 @@ final class KisaraAppSettingsRules
     /** Admin switch of the attendance teaser (FR-26, D-13). Saved on its own, default off. */
     public const ATTENDANCE_TEASER = 'attendance_teaser';
 
+    /** Admin switch of sign-in approval in the app (FR-27, D-16). Saved on its own, default off. */
+    public const LOGIN_APPROVAL = 'login_approval';
+
+    /** off: nobody; pilot: the Akses Layanan group kisara-app-login-approval; all: every ASN. */
+    public const LOGIN_APPROVAL_MODES = ['off', 'pilot', 'all'];
+
     public const REASON_MAX = 200;
 
     public const SOURCE_DATABASE = 'database';
@@ -87,6 +93,12 @@ final class KisaraAppSettingsRules
         };
     }
 
+    /** A sign-in approval mode exactly as listed, else null. Nothing looser: a stray value must not turn it on. */
+    public static function parseLoginApprovalMode(mixed $value): ?string
+    {
+        return is_string($value) && in_array($value, self::LOGIN_APPROVAL_MODES, true) ? $value : null;
+    }
+
     /** A non-negative integer from a form string or int, else null. 0 means "no limit". */
     public static function parseVersion(mixed $value): ?int
     {
@@ -151,6 +163,12 @@ final class KisaraAppSettingsRules
         $out[self::ATTENDANCE_TEASER] = $switch !== null
             ? ['value' => $switch, 'source' => self::SOURCE_DATABASE]
             : ['value' => false, 'source' => self::SOURCE_CONFIG];
+
+        // No env either: sign-in approval is off until an admin turns it on (with a reason).
+        $mode = array_key_exists(self::LOGIN_APPROVAL, $stored) ? self::parseLoginApprovalMode($stored[self::LOGIN_APPROVAL]) : null;
+        $out[self::LOGIN_APPROVAL] = $mode !== null
+            ? ['value' => $mode, 'source' => self::SOURCE_DATABASE]
+            : ['value' => 'off', 'source' => self::SOURCE_CONFIG];
 
         return $out;
     }
