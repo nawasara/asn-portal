@@ -85,6 +85,53 @@ class MailboxDirectory
     }
 
     /**
+     * The ASN's own Kisara Mail address for the ASN directory (FR-28): a
+     * `personal` mailbox (linked to this NIP alone) that still exists on the
+     * mail server. Shared and registry-only mailboxes are not anyone's own
+     * address, so they are left out. Null without nawasara/whm.
+     */
+    public function personalAddress(string $nip): ?string
+    {
+        if (! class_exists(\Nawasara\Whm\Models\WhmEmailAccount::class)) {
+            return null;
+        }
+
+        $linked = $this->linkedMailboxes($nip);
+        if ($linked === []) {
+            return null;
+        }
+
+        $existing = \Nawasara\Whm\Models\WhmEmailAccount::query()
+            ->whereIn('email', array_keys($linked))
+            ->pluck('email')
+            ->all();
+
+        return self::pickPersonal($linked, $existing);
+    }
+
+    /**
+     * First address, alphabetically, linked to exactly one holder and present
+     * among the existing mail accounts.
+     *
+     * @param  array<string, list<string>>  $linked  address => holder names
+     * @param  list<string>  $existing  addresses of existing mail accounts
+     */
+    public static function pickPersonal(array $linked, array $existing): ?string
+    {
+        $existing = array_flip(array_map('strtolower', $existing));
+        $personal = [];
+        foreach ($linked as $address => $holders) {
+            $address = strtolower((string) $address);
+            if (count($holders) === 1 && isset($existing[$address])) {
+                $personal[] = $address;
+            }
+        }
+        sort($personal);
+
+        return $personal[0] ?? null;
+    }
+
+    /**
      * Mailboxes linked to this NIP, each with the names of everyone linked
      * to it.
      *

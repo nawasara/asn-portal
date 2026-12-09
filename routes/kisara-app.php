@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\AttendanceInterestController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\DeviceController;
+use Nawasara\AsnPortal\Http\Api\KisaraApp\DirectoryController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\HomeController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\LauncherController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\LoginApprovalController;
@@ -44,6 +45,17 @@ Route::delete('/teasers/attendance/interest', [AttendanceInterestController::cla
 // Sign-in approval (FR-27): only the caller's own requests.
 Route::get('/login-approvals/pending', [LoginApprovalController::class, 'pending'])->name('login-approvals.pending');
 Route::post('/login-approvals/{id}', [LoginApprovalController::class, 'answer'])->where('id', '[^/]{1,64}')->name('login-approvals.answer');
+
+// ASN directory (FR-28): 30 requests per minute per account on top of the
+// group limit, 20 rows a page, no export.
+Route::get('/directory', [DirectoryController::class, 'index'])
+    ->middleware('throttle:nawasara-kisara-app-directory')
+    ->name('directory.index');
+Route::get('/directory/{id}', [DirectoryController::class, 'show'])
+    ->middleware('throttle:nawasara-kisara-app-directory')
+    ->where('id', '[^/]{1,64}')
+    ->name('directory.show');
+Route::get('/opds', [DirectoryController::class, 'opds'])->name('opds.index');
 
 // GET /kisara-app/public/config is NOT here: it needs no token and lives in a
 // separate group in AsnPortalServiceProvider (routes/kisara-app-public.php).
