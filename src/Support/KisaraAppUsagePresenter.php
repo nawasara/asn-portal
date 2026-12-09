@@ -14,6 +14,7 @@ final class KisaraAppUsagePresenter
     /** Types the inbox can hold that are not user-facing switches. */
     private const EXTRA_LABELS = [
         'security.credential_changed' => 'Kredensial akun diubah',
+        'security.login_approval' => 'Persetujuan masuk ditolak atau dijeda',
         'mail.new' => 'Email baru',
         'test' => 'Kabar uji',
     ];

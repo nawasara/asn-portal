@@ -120,6 +120,20 @@ final class KisaraAppDevice
         return $days > 0 ? max(self::STALE_MIN_DAYS, $days) : self::STALE_AFTER_DAYS;
     }
 
+    /**
+     * The `has_screen_lock` flag of POST /devices: true/false from a JSON
+     * bool, 1/0 or the strings "true"/"false"/"1"/"0"; null when missing or
+     * anything else. Never a PHP cast: (bool) "false" is true.
+     */
+    public static function screenLock(mixed $value): ?bool
+    {
+        if ($value === null || $value === '' || ! is_scalar($value)) {
+            return null;
+        }
+
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+    }
+
     /** Last 8 characters, the only part of a token that may appear in a log line. */
     public static function mask(?string $token): string
     {

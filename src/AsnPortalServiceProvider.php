@@ -12,8 +12,10 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Nawasara\AsnPortal\Http\Api\AppIconController;
+use Nawasara\AsnPortal\Http\Middleware\RequireLoginApprovalToken;
 use Nawasara\AsnPortal\Livewire\App\Section\Table;
 use Nawasara\AsnPortal\Support\ClientList;
+use Nawasara\AsnPortal\Support\KisaraAppLoginApproval as Rules;
 use Nawasara\AsnPortal\Support\KisaraAppRateLimit;
 use Symfony\Component\Finder\Finder;
 
@@ -172,6 +174,13 @@ class AsnPortalServiceProvider extends ServiceProvider
             ->name('nawasara-asn-portal.kisara-app.')
             ->group(__DIR__.'/../routes/kisara-app.php');
 
+        // Sign-in approval for Keycloak (FR-27, NFR-S12): its own nws_ token
+        // and scope, never a user token. Keycloak waits 2 seconds at most.
+        Route::prefix((string) config('nawasara-api.route.prefix', 'api/v1').'/login-approval')
+            ->middleware(['api', 'api.auth', 'scope:asn-portal.login-approval', RequireLoginApprovalToken::class, 'throttle:nawasara-login-approval'])
+            ->name('nawasara-asn-portal.login-approval.')
+            ->group(__DIR__.'/../routes/login-approval.php');
+
         // Shared Kisara endpoints (9-dot launcher), outside /asn-portal: the
         // three products ask for "the Kisara menu", not for a portal page.
         // Scope and rate limit are set per route in routes/kisara.php.
@@ -230,6 +239,11 @@ class AsnPortalServiceProvider extends ServiceProvider
         );
 
         $this->app->make(\Nawasara\Api\Support\ScopeRegistry::class)->register(
+            'asn-portal.login-approval',
+            'Buat, baca, dan batalkan permintaan persetujuan masuk lewat aplikasi Kisara (FR-27). Hanya untuk Keycloak (simashebat-authenticator); wajib IP allow-list, jangan digabung dengan scope lain.',
+        );
+
+        $this->app->make(\Nawasara\Api\Support\ScopeRegistry::class)->register(
             'asn-portal.staff.email.write',
             'Perbarui email akun Kisara ASN berdasarkan NIP, saat email diubah di SIMAS Hebat. Hanya untuk server SIMAS Hebat; wajib IP allow-list, jangan digabung dengan scope lain.',
         );
@@ -263,6 +277,17 @@ class AsnPortalServiceProvider extends ServiceProvider
             $sub = $request->attributes->get('staff_sub');
 
             return Limit::perHour(3)->by(is_string($sub) && $sub !== '' ? 'kisara-app-test:'.$sub : 'kisara-app-test-ip:'.$request->ip());
+        });
+
+        // Sign-in approval: one caller (Keycloak), keyed by its API token, not
+        // its IP (a cluster has several). One POST per sign-in that passes the
+        // password step plus a poll every 2 s while it waits; the per-account
+        // rules (pause, resend) cap abuse, this only bounds the caller.
+        RateLimiter::for('nawasara-login-approval', function (Request $request) {
+            $token = $request->attributes->get('api_token');
+
+            return Limit::perMinute(Rules::rateLimitPerMinute(config('nawasara-asn-portal.kisara_app.login_approval.rate_limit_per_minute')))
+                ->by(Rules::rateLimitKey(is_object($token) && isset($token->id) ? (int) $token->id : null, (string) $request->ip()));
         });
 
         // Kisara mobile app, public config: no token, so per IP.
@@ -397,6 +422,15 @@ class AsnPortalServiceProvider extends ServiceProvider
                 ->call(fn () => app(\Nawasara\AsnPortal\Services\KisaraApp\DeviceCleanup::class)->run())
                 ->name('nawasara-asn-portal:prune-kisara-app-devices')
                 ->dailyAt('04:00')
+                ->timezone('Asia/Jakarta')
+                ->withoutOverlapping(30);
+
+            // Sign-in approval requests (FR-27): stale pending -> expired,
+            // rows older than 30 days deleted (the admin counts cover 30 days).
+            $this->app->make(Schedule::class)
+                ->call(fn () => app(\Nawasara\AsnPortal\Services\KisaraApp\LoginApprovalCleanup::class)->run())
+                ->name('nawasara-asn-portal:prune-kisara-app-login-approvals')
+                ->dailyAt('04:05')
                 ->timezone('Asia/Jakarta')
                 ->withoutOverlapping(30);
 

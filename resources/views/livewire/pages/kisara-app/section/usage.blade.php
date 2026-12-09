@@ -33,4 +33,21 @@
             Diperbarui {{ \Carbon\Carbon::createFromTimestamp($s['generated_at'])->timezone('Asia/Jakarta')->locale('id')->translatedFormat('j M Y H:i') }} WIB.
         </p>
     @endif
+
+    @php($la = $s['login_approvals'] ?? null)
+    <h3 class="mb-2 mt-6 text-sm font-semibold text-neutral-800 dark:text-neutral-100">Persetujuan masuk lewat aplikasi (30 hari)</h3>
+    @if ($la === null)
+        <p class="text-sm text-neutral-500 dark:text-neutral-400">Jumlah persetujuan masuk sedang tidak tersedia. Coba muat ulang beberapa saat lagi.</p>
+    @else
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <x-nawasara-ui::stat-card compact label="Disetujui" :value="$la['approved']" color="success" icon="lucide-shield-check" />
+            <x-nawasara-ui::stat-card compact label="Ditolak: bukan saya" :value="$la['denied_not_me']" color="danger" icon="lucide-shield-x" />
+            <x-nawasara-ui::stat-card compact label="Ditolak: angka salah" :value="$la['denied_wrong_number']" color="warning" icon="lucide-hash" />
+            <x-nawasara-ui::stat-card compact label="Habis waktu" :value="$la['expired']" color="neutral" icon="lucide-timer-off" />
+            <x-nawasara-ui::stat-card compact label="Akun dijeda" :value="$la['paused']" color="info" icon="lucide-pause-circle" />
+        </div>
+        <p class="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
+            Dari {{ number_format($la['total'], 0, ',', '.') }} permintaan; {{ number_format($la['cancelled'], 0, ',', '.') }} dibatalkan di halaman masuk ("Coba cara lain").
+        </p>
+    @endif
 </div>

@@ -174,6 +174,33 @@ class KisaraAppNotifier
         return $tokens;
     }
 
+    /**
+     * Visible push to the given device tokens only, without an inbox row
+     * (a sign-in approval request: the app reads it over the API). The
+     * caller picks the tokens; at most MAX_PER_SUB are sent. Never throws.
+     *
+     * @param  list<string>  $tokens
+     * @param  array<string, string>  $data  type + id only
+     */
+    public function pushToTokens(array $tokens, string $kind, string $title, string $body, array $data, string $channelId): void
+    {
+        try {
+            PushBatch::run(
+                $this->sender,
+                Log::channel(),
+                $kind,
+                array_slice(array_values($tokens), 0, KisaraAppDevice::MAX_PER_SUB),
+                $title,
+                $body,
+                KisaraAppPushPayload::dataOnly((string) ($data['type'] ?? $kind), $data),
+                $channelId,
+                fn (string $token) => Device::where('fcm_token', $token)->delete(),
+            );
+        } catch (\Throwable $e) {
+            Log::error('kisara_app.notification.push_failed', ['type' => $kind, 'error' => $e::class]);
+        }
+    }
+
     /** @param array<string, string> $data */
     private function push(string $sub, string $kind, ?string $title, ?string $body, array $data, ?string $channelId, ?string $exceptSessionId = null): void
     {

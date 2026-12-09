@@ -10,7 +10,7 @@ use Nawasara\AuthPrimitives\Traits\WithSudo;
 
 /**
  * Version gate and support link of the Kisara mobile app (FR-20), and the
- * attendance teaser switch (FR-26).
+ * attendance teaser switch (FR-26), and the sign-in approval mode (FR-27).
  *
  * Shows the effective value and where it comes from (database or env). A
  * save needs a reason, is audited by AppSettings::save, and raising the
@@ -32,6 +32,10 @@ class Settings extends Component
     public bool $attendanceTeaser = false;
 
     public string $teaserReason = '';
+
+    public string $loginApproval = 'off';
+
+    public string $loginApprovalReason = '';
 
     public function mount(): void
     {
@@ -110,6 +114,44 @@ class Settings extends Component
             : 'Tidak ada perubahan.']);
     }
 
+    /** Sign-in approval mode (FR-27). Turning it on for everyone asks for sudo. */
+    public function saveLoginApproval(): void
+    {
+        $this->authorize('kisara-app.manage');
+
+        $this->resetErrorBag(['loginApproval', 'loginApprovalReason']);
+        if (Rules::parseLoginApprovalMode($this->loginApproval) === null) {
+            $this->addError('loginApproval', 'Pilih mati, uji coba, atau semua ASN.');
+
+            return;
+        }
+        $error = Rules::validateReason($this->loginApprovalReason);
+        if ($error !== null) {
+            $this->addError('loginApprovalReason', $error);
+
+            return;
+        }
+
+        if ($this->loginApproval === 'all' && $this->current[Rules::LOGIN_APPROVAL]['value'] !== 'all'
+            && ! $this->requireSudo('menyalakan persetujuan masuk lewat aplikasi untuk semua ASN')) {
+            return;
+        }
+
+        $changed = app(AppSettings::class)->saveLoginApproval($this->loginApproval, $this->loginApprovalReason, auth()->id());
+
+        unset($this->current);
+        $this->loginApprovalReason = '';
+        $this->loginApproval = (string) $this->current[Rules::LOGIN_APPROVAL]['value'];
+
+        $this->dispatch('toast', ['type' => $changed ? 'success' : 'info', 'message' => $changed
+            ? match ($this->loginApproval) {
+                'all' => 'Persetujuan masuk lewat aplikasi dinyalakan untuk semua ASN.',
+                'pilot' => 'Persetujuan masuk lewat aplikasi dinyalakan untuk grup uji coba.',
+                default => 'Persetujuan masuk lewat aplikasi dimatikan. ASN kembali memakai kode OTP.',
+            }
+            : 'Tidak ada perubahan.']);
+    }
+
     public function render()
     {
         return view('nawasara-asn-portal::livewire.pages.kisara-app.section.settings');
@@ -142,5 +184,6 @@ class Settings extends Component
         $this->recommendedVersionCode = (string) $current[Rules::RECOMMENDED_VERSION]['value'];
         $this->supportUrl = (string) $current[Rules::SUPPORT_URL]['value'];
         $this->attendanceTeaser = $current[Rules::ATTENDANCE_TEASER]['value'] === true;
+        $this->loginApproval = (string) $current[Rules::LOGIN_APPROVAL]['value'];
     }
 }
