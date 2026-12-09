@@ -40,13 +40,19 @@ class DeviceController extends Controller
 
         $request->merge(['device_label' => KisaraAppDevice::cleanLabel($request->input('device_label'))]);
 
+        $screenLockInput = $request->input('has_screen_lock');
+        $screenLock = KisaraAppDevice::screenLock($screenLockInput);
+        if ($screenLock === null && $screenLockInput !== null && $screenLockInput !== '') {
+            return response()->json([
+                'error' => ['code' => 'validation_failed', 'message' => 'has_screen_lock harus true atau false.'],
+            ], 422);
+        }
+
         $data = $request->validate([
             'token' => ['required', 'string', 'min:'.KisaraAppDevice::TOKEN_MIN, 'max:'.KisaraAppDevice::TOKEN_MAX, 'regex:'.KisaraAppDevice::TOKEN_PATTERN],
             'platform' => ['nullable', 'string', 'in:'.implode(',', KisaraAppDevice::PLATFORMS)],
             'app_version_code' => ['nullable', 'integer', 'min:0', 'max:2147483647'],
             'device_label' => ['nullable', 'string', 'max:'.KisaraAppDevice::LABEL_MAX],
-            // FR-27: sign-in approval needs a phone that can confirm with fingerprint or screen lock.
-            'has_screen_lock' => ['nullable', 'boolean'],
         ]);
 
         $result = Device::register(
@@ -57,7 +63,8 @@ class DeviceController extends Controller
             isset($data['app_version_code']) ? (int) $data['app_version_code'] : null,
             $data['device_label'] ?? null,
             KisaraAppDevice::cleanSessionId($claims['sid'] ?? null),
-            isset($data['has_screen_lock']) ? (bool) $data['has_screen_lock'] : null,
+            // FR-27: sign-in approval needs a phone that can confirm with fingerprint or screen lock.
+            $screenLock,
         );
 
         $context = [
