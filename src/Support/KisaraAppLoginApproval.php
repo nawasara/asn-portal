@@ -76,6 +76,16 @@ final class KisaraAppLoginApproval
      */
     public const MIN_VERSION_PLACEHOLDER = 2147483647;
 
+    /**
+     * Keycloak calls per minute per API token: one POST per sign-in that
+     * passes the password step plus a status poll every 2 s while it waits.
+     * Sized for the morning peak with every ASN on (FR-27, mode `all`).
+     */
+    public const RATE_LIMIT_PER_MINUTE = 6000;
+
+    /** The only scope a Keycloak token for these routes may carry (NFR-S12). */
+    public const SCOPE = 'asn-portal.login-approval';
+
     public const NUMBER_MIN = 10;
 
     public const NUMBER_MAX = 99;
@@ -306,6 +316,40 @@ final class KisaraAppLoginApproval
             self::PENDING, self::DENIED, self::EXPIRED => $status,
             default => null,
         };
+    }
+
+    /**
+     * Limiter key of the Keycloak routes: the API token, so one Keycloak
+     * cluster behind several addresses is one caller. The IP only when no
+     * token is known (never, behind api.auth).
+     */
+    public static function rateLimitKey(?int $tokenId, string $ip): string
+    {
+        return $tokenId !== null ? 'login-approval:token:'.$tokenId : 'login-approval:ip:'.$ip;
+    }
+
+    /** Configured calls per minute, RATE_LIMIT_PER_MINUTE when unset or not positive. */
+    public static function rateLimitPerMinute(mixed $configured): int
+    {
+        $value = is_numeric($configured) ? (int) $configured : 0;
+
+        return $value > 0 ? $value : self::RATE_LIMIT_PER_MINUTE;
+    }
+
+    /**
+     * NFR-S12: the token reaching /login-approval/* is Keycloak's own: it
+     * has an IP allow-list (checked by api.auth) and carries this scope and
+     * nothing else, so a leaked general token can never create or read
+     * sign-in approvals.
+     *
+     * @param  array<int, mixed>|null  $allowedIps
+     * @param  list<string>  $scopes
+     */
+    public static function dedicatedToken(?array $allowedIps, array $scopes): bool
+    {
+        $ips = array_filter((array) $allowedIps, fn ($ip) => is_string($ip) && trim($ip) !== '');
+
+        return $ips !== [] && array_values(array_unique($scopes)) === [self::SCOPE];
     }
 
     /**

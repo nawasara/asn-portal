@@ -71,8 +71,8 @@ return [
         // qualifies (fail closed) until the release that ships it is named.
         'login_approval' => [
             'min_version_code' => env('KISARA_APP_LOGIN_APPROVAL_MIN_VERSION_CODE'),
-            // Keycloak calls per minute per caller IP (/login-approval/*).
-            'rate_limit_per_minute' => (int) env('KISARA_APP_LOGIN_APPROVAL_RATE_PER_MINUTE', 600),
+            // Keycloak calls per minute per API token (/login-approval/*).
+            'rate_limit_per_minute' => (int) env('KISARA_APP_LOGIN_APPROVAL_RATE_PER_MINUTE', 6000),
         ],
     ],
 

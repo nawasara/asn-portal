@@ -12,8 +12,10 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Nawasara\AsnPortal\Http\Api\AppIconController;
+use Nawasara\AsnPortal\Http\Middleware\RequireLoginApprovalToken;
 use Nawasara\AsnPortal\Livewire\App\Section\Table;
 use Nawasara\AsnPortal\Support\ClientList;
+use Nawasara\AsnPortal\Support\KisaraAppLoginApproval as Rules;
 use Nawasara\AsnPortal\Support\KisaraAppRateLimit;
 use Symfony\Component\Finder\Finder;
 
@@ -175,7 +177,7 @@ class AsnPortalServiceProvider extends ServiceProvider
         // Sign-in approval for Keycloak (FR-27, NFR-S12): its own nws_ token
         // and scope, never a user token. Keycloak waits 2 seconds at most.
         Route::prefix((string) config('nawasara-api.route.prefix', 'api/v1').'/login-approval')
-            ->middleware(['api', 'api.auth', 'scope:asn-portal.login-approval', 'api.log', 'throttle:nawasara-login-approval'])
+            ->middleware(['api', 'api.auth', 'scope:asn-portal.login-approval', RequireLoginApprovalToken::class, 'throttle:nawasara-login-approval'])
             ->name('nawasara-asn-portal.login-approval.')
             ->group(__DIR__.'/../routes/login-approval.php');
 
@@ -277,10 +279,16 @@ class AsnPortalServiceProvider extends ServiceProvider
             return Limit::perHour(3)->by(is_string($sub) && $sub !== '' ? 'kisara-app-test:'.$sub : 'kisara-app-test-ip:'.$request->ip());
         });
 
-        // Sign-in approval: one caller (Keycloak), one POST per sign-in that
-        // passes the password step plus polling every 2 s while it waits.
-        RateLimiter::for('nawasara-login-approval', fn (Request $request) => Limit::perMinute((int) config('nawasara-asn-portal.kisara_app.login_approval.rate_limit_per_minute', 600))
-            ->by('login-approval:'.$request->ip()));
+        // Sign-in approval: one caller (Keycloak), keyed by its API token, not
+        // its IP (a cluster has several). One POST per sign-in that passes the
+        // password step plus a poll every 2 s while it waits; the per-account
+        // rules (pause, resend) cap abuse, this only bounds the caller.
+        RateLimiter::for('nawasara-login-approval', function (Request $request) {
+            $token = $request->attributes->get('api_token');
+
+            return Limit::perMinute(Rules::rateLimitPerMinute(config('nawasara-asn-portal.kisara_app.login_approval.rate_limit_per_minute')))
+                ->by(Rules::rateLimitKey(is_object($token) && isset($token->id) ? (int) $token->id : null, (string) $request->ip()));
+        });
 
         // Kisara mobile app, public config: no token, so per IP.
         RateLimiter::for('nawasara-kisara-app-public', fn (Request $request) => Limit::perMinute((int) config('nawasara-asn-portal.kisara_app.public_rate_limit_per_minute', 60))
