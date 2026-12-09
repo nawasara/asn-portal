@@ -45,6 +45,11 @@ return [
         'support_url' => env('KISARA_APP_SUPPORT_URL', 'https://rakaca.ponorogo.go.id'),
         // Per-IP limit for GET /kisara-app/public/config (no token).
         'public_rate_limit_per_minute' => (int) env('KISARA_APP_PUBLIC_RATE_PER_MINUTE', 60),
+        // ASN directory (FR-28): per-account limit on /directory and
+        // /directory/{id} (NFR-S14), on top of rate_limit_per_minute.
+        'directory' => [
+            'rate_limit_per_minute' => (int) env('KISARA_APP_DIRECTORY_RATE_PER_MINUTE', 30),
+        ],
         // Push devices not seen (no app open) for this many days are deleted
         // by the daily prune. Never below 31: the app's offline idle is 30.
         'devices' => [

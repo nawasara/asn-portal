@@ -16,6 +16,7 @@ use Nawasara\AsnPortal\Http\Middleware\RequireLoginApprovalToken;
 use Nawasara\AsnPortal\Livewire\App\Section\Table;
 use Nawasara\AsnPortal\Support\ClientList;
 use Nawasara\AsnPortal\Support\KisaraAppLoginApproval as Rules;
+use Nawasara\AsnPortal\Support\KisaraAppDirectory;
 use Nawasara\AsnPortal\Support\KisaraAppRateLimit;
 use Symfony\Component\Finder\Finder;
 
@@ -270,6 +271,15 @@ class AsnPortalServiceProvider extends ServiceProvider
 
             return Limit::perMinute(KisaraAppRateLimit::perMinute(config('nawasara-asn-portal.kisara_app.rate_limit_per_minute')))
                 ->by(KisaraAppRateLimit::key(is_string($sub) ? $sub : null, (string) $request->ip()));
+        });
+
+        // ASN directory (FR-28, NFR-S14): 30 per minute per employee, its own
+        // bucket, so browsing the directory cannot be used to page through it fast.
+        RateLimiter::for('nawasara-kisara-app-directory', function (Request $request) {
+            $sub = $request->attributes->get('staff_sub');
+
+            return Limit::perMinute(KisaraAppDirectory::perMinute(config('nawasara-asn-portal.kisara_app.directory.rate_limit_per_minute')))
+                ->by(KisaraAppDirectory::rateLimitKey(is_string($sub) ? $sub : null, (string) $request->ip()));
         });
 
         // Test notification: 3 per hour per employee. Each one reaches real phones.
