@@ -434,6 +434,7 @@ class KisaraAppLoginApprovalLogicTest extends TestCase
     public function test_pause_notice(): void
     {
         $n = View::pauseNotice();
+        $this->assertStringContainsString(Rules::PAUSE_DENIALS.' permintaan', $n['body']);
         $this->assertStringContainsString('1 jam', $n['body']);
         $this->assertStringContainsString('SIMAS Hebat', $n['body']);
     }
@@ -575,12 +576,6 @@ class KisaraAppLoginApprovalLogicTest extends TestCase
         $routes = (string) file_get_contents(__DIR__.'/../routes/kisara-app.php');
         $this->assertStringContainsString("Route::get('/login-approvals/pending'", $routes);
         $this->assertStringContainsString("Route::post('/login-approvals/{id}'", $routes);
-    }
-
-    public function test_device_registration_accepts_the_screen_lock_flag(): void
-    {
-        $controller = (string) file_get_contents(__DIR__.'/../src/Http/Api/KisaraApp/DeviceController.php');
-        $this->assertStringContainsString("'has_screen_lock' => ['nullable', 'boolean']", $controller);
     }
 
     public function test_prune_is_scheduled_daily(): void

@@ -2,12 +2,14 @@
 
 namespace Nawasara\AsnPortal\Services\KisaraApp;
 
+use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Nawasara\AsnPortal\Models\KisaraApp\Device;
 use Nawasara\AsnPortal\Models\KisaraApp\LoginApproval;
 use Nawasara\AsnPortal\Models\PortalApp;
-use Nawasara\AsnPortal\Services\IpLocator;
 use Nawasara\AsnPortal\Services\KisaraAccess;
 use Nawasara\AsnPortal\Support\KisaraAppIdentity;
 use Nawasara\AsnPortal\Support\KisaraAppLoginApproval as Rules;
@@ -22,27 +24,67 @@ use Nawasara\AsnPortal\Support\KisaraAppLoginApprovalView as View;
  *
  * Logs (NFR-O05): login_approval.created / approved / denied / expired /
  * cancelled / throttled / skipped (reason) / pause_started, with sub,
- * client_id and request_id. The IP address is never logged or stored; only
- * the coarse place label is kept.
+ * client_id and request_id. The IP address is never logged, stored or used
+ * as a cache key here; it is sent to the geolocation provider once (cached
+ * under an HMAC) and only the coarse place label is kept.
  */
 class LoginApprovals
 {
     public function __construct(
         private readonly AppSettings $settings,
         private readonly KisaraAccess $access,
-        private readonly IpLocator $locator,
+        private readonly LoginApprovalPlace $place,
         private readonly KisaraAppNotifier $notifier,
     ) {}
 
     /**
-     * Keycloak's POST: decide, and on `offer` create the request. The place
-     * lookup and the push run after the response (defer), so Keycloak's
+     * Keycloak's POST: decide, and on `offer` create the request. The push
+     * and the place lookup run after the response (defer), so Keycloak's
      * 2-second budget only covers a few indexed queries and one insert.
+     *
+     * Decide and insert run under a per-account lock, so concurrent POSTs
+     * for one account cannot together exceed the resend limit or slip past
+     * a pause. A lock still held after 1 s means "use OTP this time" (204).
      *
      * @param  array{sub: string, client_id: string, ip: string, user_agent: ?string}  $input
      * @return array{outcome: string, reason: ?string, retry_after: ?int, id?: string, number?: int}
      */
     public function create(array $input, string $requestId): array
+    {
+        $sub = $input['sub'];
+
+        return self::serialized(
+            Cache::lock('login-approval:'.$sub, 5),
+            fn () => $this->createLocked($input, $requestId),
+            function () use ($input, $requestId) {
+                Log::warning('login_approval.skipped', ['sub' => $input['sub'], 'client_id' => $input['client_id'], 'request_id' => $requestId, 'reason' => 'busy']);
+
+                return ['outcome' => 'skipped', 'reason' => 'busy', 'retry_after' => null];
+            },
+        );
+    }
+
+    /**
+     * Run `$work` while holding `$lock` (waiting at most 1 s for it), always
+     * releasing it; `$onBusy` when the lock cannot be had in time.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @param  callable(): T  $onBusy
+     * @return T
+     */
+    public static function serialized(Lock $lock, callable $work, callable $onBusy): mixed
+    {
+        try {
+            return $lock->block(1, $work);
+        } catch (LockTimeoutException) {
+            return $onBusy();
+        }
+    }
+
+    /** @param  array{sub: string, client_id: string, ip: string, user_agent: ?string}  $input */
+    private function createLocked(array $input, string $requestId): array
     {
         $sub = $input['sub'];
         $now = Carbon::now();
@@ -249,26 +291,28 @@ class LoginApprovals
     }
 
     /**
-     * Place label and push, after Keycloak has its answer. Never throws:
-     * a missing place or a failed push leaves the request usable (the ASN
-     * can still open the app).
+     * Push, then the place label, after Keycloak has its answer. The push
+     * goes first so a slow geolocation provider (1 s timeout) never delays
+     * it; the city fills the row when it arrives (the app reads it when the
+     * ASN opens the request). Never throws: a missing place or a failed
+     * push leaves the request usable.
      *
      * @param  list<string>  $tokens
      * @param  array<string, string>  $context
      */
     public function afterCreate(string $id, string $ip, array $tokens, array $context): void
     {
+        $push = View::approvalPush($id);
+        $this->notifier->pushToTokens($tokens, Rules::PUSH_TYPE, $push['title'], $push['body'], $push['data'], 'security');
+
         try {
-            $place = $this->locator->place($ip);
-            if (isset($place['label']) && $place['label'] !== '') {
-                LoginApproval::whereKey($id)->update(['ip_city' => mb_substr($place['label'], 0, 120)]);
+            $label = $this->place->label($ip);
+            if ($label !== null && $label !== '') {
+                LoginApproval::whereKey($id)->update(['ip_city' => mb_substr($label, 0, 120)]);
             }
         } catch (\Throwable $e) {
             Log::warning('login_approval.place_failed', $context + ['approval_id' => $id, 'error' => $e::class]);
         }
-
-        $push = View::approvalPush($id);
-        $this->notifier->pushToTokens($tokens, Rules::PUSH_TYPE, $push['title'], $push['body'], $push['data'], 'security');
     }
 
     /** Mark a pending request past its expiry as expired (once) and return the fresh row. */

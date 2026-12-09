@@ -202,11 +202,21 @@ final class KisaraAppLoginApprovalView
     /** @return array{title: string, body: string, data: array{type: string}} */
     public static function pauseNotice(): array
     {
+        $count = Rules::PAUSE_DENIALS;
+        $window = self::duration(Rules::PAUSE_WINDOW_SECONDS);
+        $pause = self::duration(Rules::PAUSE_SECONDS);
+
         return [
             'title' => 'Persetujuan masuk dijeda',
-            'body' => 'Ada 3 permintaan masuk yang ditolak dalam 1 jam. Selama 1 jam ke depan, masuk memakai kode OTP. Bila bukan Anda, segera ganti sandi di SIMAS Hebat dan periksa Perangkat.',
+            'body' => "Ada {$count} permintaan masuk yang ditolak dalam {$window}. Selama {$pause} ke depan, masuk memakai kode OTP. Bila bukan Anda, segera ganti sandi di SIMAS Hebat dan periksa Perangkat.",
             'data' => ['type' => 'devices'],
         ];
+    }
+
+    /** Seconds as Indonesian text: whole hours as "N jam", anything else as "N menit". */
+    public static function duration(int $seconds): string
+    {
+        return $seconds % 3600 === 0 ? intdiv($seconds, 3600).' jam' : intdiv($seconds, 60).' menit';
     }
 
     /**

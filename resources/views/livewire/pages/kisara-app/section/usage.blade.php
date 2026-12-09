@@ -35,8 +35,10 @@
     @endif
 
     @php($la = $s['login_approvals'] ?? null)
-    @if ($la !== null)
-        <h3 class="mb-2 mt-6 text-sm font-semibold text-neutral-800 dark:text-neutral-100">Persetujuan masuk lewat aplikasi (30 hari)</h3>
+    <h3 class="mb-2 mt-6 text-sm font-semibold text-neutral-800 dark:text-neutral-100">Persetujuan masuk lewat aplikasi (30 hari)</h3>
+    @if ($la === null)
+        <p class="text-sm text-neutral-500 dark:text-neutral-400">Jumlah persetujuan masuk sedang tidak tersedia. Coba muat ulang beberapa saat lagi.</p>
+    @else
         <div class="grid grid-cols-2 gap-3 lg:grid-cols-5">
             <x-nawasara-ui::stat-card compact label="Disetujui" :value="$la['approved']" color="success" icon="lucide-shield-check" />
             <x-nawasara-ui::stat-card compact label="Ditolak: bukan saya" :value="$la['denied_not_me']" color="danger" icon="lucide-shield-x" />

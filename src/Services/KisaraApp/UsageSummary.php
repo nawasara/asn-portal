@@ -77,8 +77,8 @@ class UsageSummary
             + ['login_approvals' => $this->loginApprovals(), 'generated_at' => now()->getTimestamp()];
     }
 
-    /** 30-day sign-in approval counts; zeros when the table is not there yet. */
-    private function loginApprovals(): array
+    /** 30-day sign-in approval counts; null when they could not be read (the view says so). */
+    private function loginApprovals(): ?array
     {
         try {
             $now = now();
@@ -91,7 +91,8 @@ class UsageSummary
                 ->all();
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('kisara_app.usage login approvals failed', ['error' => $e::class]);
-            $rows = [];
+
+            return null;
         }
 
         return KisaraAppLoginApprovalView::stats($rows);
