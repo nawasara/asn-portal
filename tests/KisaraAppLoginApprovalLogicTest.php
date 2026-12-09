@@ -513,12 +513,36 @@ class KisaraAppLoginApprovalLogicTest extends TestCase
     {
         $log = new LoginApprovalMemoryLogger;
         $batches = [['a', 'b'], ['c']];
-        $removed = LoginApprovalCleanup::prune($log, 2, 4, fn (int $limit) => array_shift($batches) ?? [], fn (array $ids) => count($ids));
+        // A real closure with a reference: an arrow fn captures $batches by
+        // value, so array_shift would hand out the first batch forever.
+        $next = function (int $limit) use (&$batches): array {
+            return array_shift($batches) ?? [];
+        };
+        $removed = LoginApprovalCleanup::prune($log, 2, 4, $next, fn (array $ids) => count($ids));
 
         $this->assertSame(3, $removed);
         $this->assertSame(['login_approval.cleanup.started', 'login_approval.cleanup.completed'], array_column($log->lines, 'message'));
         $this->assertSame(4, $log->lines[1]['context']['expired']);
         $this->assertSame(3, $log->lines[1]['context']['removed']);
+    }
+
+    /** A query that never moves on (or deletes nothing) must not spin the daily job forever. */
+    public function test_prune_stops_when_a_batch_makes_no_progress(): void
+    {
+        $log = new LoginApprovalMemoryLogger;
+        $removed = LoginApprovalCleanup::prune($log, 2, 0, fn (int $limit) => ['a', 'b'], fn (array $ids) => 0);
+
+        $this->assertSame(0, $removed);
+        $this->assertContains('login_approval.cleanup.stalled', array_column($log->lines, 'message'));
+    }
+
+    public function test_prune_stops_when_the_same_batch_comes_back(): void
+    {
+        $log = new LoginApprovalMemoryLogger;
+        $removed = LoginApprovalCleanup::prune($log, 2, 0, fn (int $limit) => ['a', 'b'], fn (array $ids) => count($ids));
+
+        $this->assertSame(2, $removed);
+        $this->assertContains('login_approval.cleanup.stalled', array_column($log->lines, 'message'));
     }
 
     public function test_prune_failure_is_logged_once_and_rethrown(): void

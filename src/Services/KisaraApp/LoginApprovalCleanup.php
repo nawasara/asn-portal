@@ -61,13 +61,26 @@ class LoginApprovalCleanup
         $removed = 0;
 
         try {
+            $previous = null;
             do {
                 $ids = $nextBatch($batch);
                 if ($ids === []) {
                     break;
                 }
+                // Guard: a batch that comes back unchanged, or a delete that
+                // removes nothing, would otherwise spin the job forever.
+                if ($ids === $previous) {
+                    $log->warning('login_approval.cleanup.stalled', ['reason' => 'same_batch', 'removed' => $removed]);
+                    break;
+                }
 
-                $removed += $delete($ids);
+                $deleted = $delete($ids);
+                $removed += $deleted;
+                if ($deleted === 0) {
+                    $log->warning('login_approval.cleanup.stalled', ['reason' => 'nothing_deleted', 'removed' => $removed]);
+                    break;
+                }
+                $previous = $ids;
             } while (count($ids) === $batch);
         } catch (\Throwable $e) {
             $log->error('login_approval.cleanup.failed', [
