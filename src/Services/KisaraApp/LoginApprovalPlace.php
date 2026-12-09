@@ -11,8 +11,9 @@ use Nawasara\AsnPortal\Support\IpPlace;
  * Approximate place of a sign-in approval request ("sekitar Ponorogo"),
  * shown on the phone (FR-27).
  *
- * Its own lookup rather than IpLocator/secscan's IpGeolocator, because that
- * one logs the address on failure and caches under the plain address
+ * Its own lookup rather than the portal's or secscan's geolocation service,
+ * because that one logs the address on failure and caches under the plain
+ * address
  * (NFR-O05: no full IP in logs). Here:
  *  - known networks (office, private ranges) are named locally and never
  *    leave the building (IpPlace::known),
