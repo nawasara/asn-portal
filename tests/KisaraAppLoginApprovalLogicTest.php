@@ -287,6 +287,66 @@ class KisaraAppLoginApprovalLogicTest extends TestCase
         $this->assertSame('skipped', $d['outcome']);
     }
 
+    // --- who the feature covers (FR-31, /me login_approval) -----------------
+
+    /** @return callable(): bool that records whether it was asked */
+    private static function pilot(bool $answer, bool &$asked): callable
+    {
+        return function () use ($answer, &$asked) {
+            $asked = true;
+
+            return $answer;
+        };
+    }
+
+    public function test_mode_all_covers_every_asn_without_a_pilot_lookup(): void
+    {
+        $asked = false;
+        $this->assertTrue(Rules::covers(Rules::MODE_ALL, false, self::pilot(false, $asked)));
+        $this->assertFalse($asked, 'mode all needs no access lookup');
+    }
+
+    public function test_pilot_mode_covers_only_the_pilot_group(): void
+    {
+        $asked = false;
+        $this->assertTrue(Rules::covers(Rules::MODE_PILOT, false, self::pilot(true, $asked)));
+        $this->assertTrue($asked);
+        $this->assertFalse(Rules::covers(Rules::MODE_PILOT, false, self::pilot(false, $asked)));
+    }
+
+    public function test_switch_off_or_unknown_mode_covers_nobody(): void
+    {
+        foreach ([Rules::MODE_OFF, 'bogus', ''] as $mode) {
+            $asked = false;
+            $this->assertFalse(Rules::covers($mode, false, self::pilot(true, $asked)), $mode);
+            $this->assertFalse($asked, 'no lookup when the switch is off');
+        }
+    }
+
+    public function test_store_reviewer_is_never_covered(): void
+    {
+        foreach ([Rules::MODE_ALL, Rules::MODE_PILOT] as $mode) {
+            $asked = false;
+            $this->assertFalse(Rules::covers($mode, true, self::pilot(true, $asked)), $mode);
+            $this->assertFalse($asked, 'no lookup for the reviewer');
+        }
+    }
+
+    public function test_coverage_skip_reasons_match_decide(): void
+    {
+        $never = fn () => false;
+        $this->assertSame('switch_off', Rules::coverageSkip(Rules::MODE_OFF, false, $never));
+        $this->assertSame('reviewer', Rules::coverageSkip(Rules::MODE_ALL, true, $never));
+        $this->assertSame('not_in_pilot', Rules::coverageSkip(Rules::MODE_PILOT, false, $never));
+        $this->assertNull(Rules::coverageSkip(Rules::MODE_ALL, false, $never));
+
+        // One rule for both: decide() and /me read coverage from the same helper.
+        $rules = (string) file_get_contents(__DIR__.'/../src/Support/KisaraAppLoginApproval.php');
+        $this->assertMatchesRegularExpression('#function decide\(.*?self::coverageSkip\(#s', $rules);
+        $service = (string) file_get_contents(__DIR__.'/../src/Services/KisaraApp/LoginApprovals.php');
+        $this->assertStringContainsString('Rules::covers(', $service);
+    }
+
     public function test_min_version_defaults_to_a_value_no_build_reaches(): void
     {
         $this->assertSame(Rules::MIN_VERSION_PLACEHOLDER, Rules::minVersion(null));

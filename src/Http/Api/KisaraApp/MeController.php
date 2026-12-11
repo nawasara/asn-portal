@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Log;
 use Nawasara\AsnPortal\Services\KisaraApp\AppSettings;
 use Nawasara\AsnPortal\Services\KisaraApp\AttendanceInterest;
 use Nawasara\AsnPortal\Services\KisaraApp\KisaraAppRevoker;
+use Nawasara\AsnPortal\Services\KisaraApp\LoginApprovals;
 use Nawasara\AsnPortal\Services\KisaraApp\ModuleAccess;
 use Nawasara\AsnPortal\Support\KisaraAppIdentity;
 use Nawasara\AsnPortal\Support\KisaraAppTeasers;
@@ -30,6 +31,7 @@ class MeController extends Controller
         private readonly AppSettings $settings,
         private readonly KisaraAppRevoker $revoker,
         private readonly AttendanceInterest $interest,
+        private readonly LoginApprovals $approvals,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
@@ -67,6 +69,8 @@ class MeController extends Controller
             'modules' => $modules,
             'min_version_code' => $this->settings->minVersionCode(),
             'recommended_version_code' => $this->settings->recommendedVersionCode(),
+            // FR-31: whether sign-in approval covers this ASN; never the reviewer.
+            'login_approval' => $this->approvals->coversAccount($nip, KisaraAppIdentity::isReviewer($claims)),
             // The reviewer never sees the attendance teaser: its interest would
             // move the count shown to BKPSDM.
             'teasers' => KisaraAppIdentity::isReviewer($claims) ? KisaraAppTeasers::present(null) : $this->teasers($sub, $modules),

@@ -255,6 +255,42 @@ final class KisaraAppLoginApproval
     }
 
     /**
+     * Why the feature does not cover this account, or null when it does:
+     * the switch is off (any unknown mode counts as off), the account is the
+     * store reviewer, or pilot mode and the ASN is not in the pilot group.
+     * Pilot membership is only looked up in pilot mode. Devices are not part
+     * of coverage: decide() checks them per sign-in.
+     *
+     * @param  callable(): bool  $inPilot
+     * @return 'switch_off'|'reviewer'|'not_in_pilot'|null
+     */
+    public static function coverageSkip(string $mode, bool $reviewer, callable $inPilot): ?string
+    {
+        if ($mode !== self::MODE_ALL && $mode !== self::MODE_PILOT) {
+            return 'switch_off';
+        }
+        if ($reviewer) {
+            return 'reviewer';
+        }
+        if ($mode === self::MODE_PILOT && ! $inPilot()) {
+            return 'not_in_pilot';
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether sign-in approval covers this account (FR-31, `/me`
+     * `login_approval`). Same rule as the first checks of decide().
+     *
+     * @param  callable(): bool  $inPilot
+     */
+    public static function covers(string $mode, bool $reviewer, callable $inPilot): bool
+    {
+        return self::coverageSkip($mode, $reviewer, $inPilot) === null;
+    }
+
+    /**
      * Who is offered the approval when Keycloak asks. Checked in this order
      * so the cheap and decisive reasons come first; pilot membership is only
      * looked up in pilot mode.
@@ -270,15 +306,9 @@ final class KisaraAppLoginApproval
     {
         $skip = fn (string $reason) => ['outcome' => 'skipped', 'reason' => $reason, 'retry_after' => null];
 
-        $mode = $ctx['mode'];
-        if ($mode !== self::MODE_ALL && $mode !== self::MODE_PILOT) {
-            return $skip('switch_off');
-        }
-        if ($ctx['reviewer']) {
-            return $skip('reviewer');
-        }
-        if ($mode === self::MODE_PILOT && ! ($ctx['in_pilot'])()) {
-            return $skip('not_in_pilot');
+        $notCovered = self::coverageSkip($ctx['mode'], $ctx['reviewer'], $ctx['in_pilot']);
+        if ($notCovered !== null) {
+            return $skip($notCovered);
         }
 
         $devices = $ctx['devices'];
