@@ -370,6 +370,21 @@ class LoginApprovals
         ];
     }
 
+    /**
+     * Whether sign-in approval covers this account (FR-31, `/me`
+     * `login_approval`): the same coverage rule create() applies, without
+     * the per-sign-in device, pause and resend checks. Local reads only
+     * (settings and Akses Layanan), no outbound call.
+     */
+    public function coversAccount(?string $nip, bool $reviewer): bool
+    {
+        return Rules::covers(
+            $this->settings->loginApprovalMode(),
+            $reviewer || $nip === KisaraAppIdentity::REVIEWER_NIP,
+            fn () => $this->inPilot([$nip]),
+        );
+    }
+
     /** @param  list<?string>  $nips */
     private function inPilot(array $nips): bool
     {
