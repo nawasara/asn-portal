@@ -13,3 +13,6 @@ PEM in `sertifikat`), with made-up name, NIP, email, serials and PEM body,
 and a second certificate added to cover "latest date wins".
 profile-email-400.txt is the HTTP 400 text body answered when an email is
 passed instead of a NIK.
+
+profile-not-registered.json is the real HTTP 200 answer of
+GET /api/user/profile/{nik} for a NIK without a BSrE account (verbatim).

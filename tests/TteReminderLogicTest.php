@@ -151,4 +151,19 @@ class TteReminderLogicTest extends TestCase
     {
         $this->assertSame('••••••••••••0001', TteReminderSchedule::maskedNik('0001'));
     }
+
+    public function test_unregistered_nik_is_not_found_and_answered_like_a_nip_mismatch(): void
+    {
+        $http = new Factory;
+        $http->fake(['*' => Factory::response(self::fixture('profile-not-registered.json'), 200, ['Content-Type' => 'application/json'])]);
+
+        $this->assertSame(['outcome' => 'not_found'], $this->client($http, new TteMemoryLogger)->profile(self::NIK));
+        $this->assertNull(TteProfile::parse(json_decode(self::fixture('profile-not-registered.json'), true)));
+
+        // Same 422 nik_mismatch as a profile of another person, so whether a
+        // NIK has a BSrE account is never revealed.
+        $controller = (string) file_get_contents(__DIR__.'/../src/Http/Api/KisaraApp/TteController.php');
+        $this->assertStringContainsString("if (\$answer['outcome'] !== 'ok' || ! TteProfile::belongsTo(\$answer['profile'], \$nip)) {", $controller);
+        $this->assertSame(1, substr_count($controller, "'nik_mismatch'"), 'one answer for both cases');
+    }
 }
