@@ -76,6 +76,18 @@ return [
                 'navigate' => true,
             ],
             [
+                'section' => 'TTE',
+                'icon' => 'lucide-file-signature',
+                'permission' => 'asn-portal.tte.check',
+            ],
+            [
+                'label' => 'Cek TTE',
+                'icon' => 'lucide-file-signature',
+                'url' => url($prefix.'/tte'),
+                'permission' => 'asn-portal.tte.check',
+                'navigate' => true,
+            ],
+            [
                 'section' => 'Pemantauan',
                 'icon' => 'lucide-chart-column',
                 'permission' => 'asn-portal.usage.view',

@@ -50,6 +50,23 @@ return [
         'directory' => [
             'rate_limit_per_minute' => (int) env('KISARA_APP_DIRECTORY_RATE_PER_MINUTE', 30),
         ],
+        // Cek TTE (FR-36, FR-37): per-account limits on POST /tte/verify and
+        // POST /tte/status, on top of rate_limit_per_minute, and the largest
+        // PDF accepted. Each call reaches the BSrE Esign Client (Vault `esign`).
+        'tte' => [
+            'max_upload_mb' => (int) env('KISARA_APP_TTE_MAX_UPLOAD_MB', 10),
+            'verify_per_hour' => (int) env('KISARA_APP_TTE_VERIFY_PER_HOUR', 10),
+            'status_per_hour' => (int) env('KISARA_APP_TTE_STATUS_PER_HOUR', 10),
+            // POST /tte/reminder (FR-37b): every attempt counts, mismatches included.
+            'reminder_per_hour' => (int) env('KISARA_APP_TTE_REMINDER_PER_HOUR', 5),
+            // D-25: record the ASN's own certificate end date from documents
+            // they signed and warn before it ends. Off: never recorded, never
+            // shown; the home warning comes from the account status only.
+            'record_own_certificate' => (bool) env('KISARA_APP_TTE_RECORD_OWN_CERT', false),
+            // Verifications running at once, app and admin together; the next
+            // one gets 503 tte_busy. Each holds a PHP worker up to 90 s.
+            'verify_slots' => (int) env('KISARA_APP_TTE_VERIFY_SLOTS', 3),
+        ],
         // Push devices not seen (no app open) for this many days are deleted
         // by the daily prune. Never below 31: the app's offline idle is 30.
         'devices' => [

@@ -1,0 +1,26 @@
+{
+ "success": true,
+ "message": "Get Profile berhasil",
+ "data": {
+  "nama": "SITI CONTOH",
+  "nip": "198001012005012001",
+  "email": "siti.contoh@ponorogo.go.id",
+  "status_user": "VERIFIED",
+  "sertifikat": [
+   {
+    "subject_dn": "CN=SITI CONTOH,O=Pemerintah Kabupaten Contoh,C=ID",
+    "sertifikat": "-----BEGIN CERTIFICATE-----\nTUlJRkFLRUNFUlRJRklDQVRFRk9SVEVTVFM=\n-----END CERTIFICATE-----",
+    "serial": "1234567890ABCDEF",
+    "berlaku_sampai": "15-10-2026",
+    "jenis_sertifikat": "INDIVIDU"
+   },
+   {
+    "subject_dn": "CN=SITI CONTOH,O=Pemerintah Kabupaten Contoh,C=ID",
+    "sertifikat": "-----BEGIN CERTIFICATE-----\nTUlJRkFLRUNFUlRJRklDQVRFMg==\n-----END CERTIFICATE-----",
+    "serial": "FEDCBA0987654321",
+    "berlaku_sampai": "13-12-2028",
+    "jenis_sertifikat": "INDIVIDU"
+   }
+  ]
+ }
+}

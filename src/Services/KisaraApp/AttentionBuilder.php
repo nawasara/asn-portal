@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Log;
 use Nawasara\AsnPortal\Models\KisaraApp\Notification;
 use Nawasara\AsnPortal\Services\KeycloakDirectory;
 use Nawasara\AsnPortal\Support\CredentialSummary;
+use Nawasara\AsnPortal\Support\Tte\TteHomeState;
 
 /**
  * The "Perlu perhatian" list of GET /kisara-app/home (FR-06).
@@ -21,6 +22,10 @@ use Nawasara\AsnPortal\Support\CredentialSummary;
  *
  * Open PIC alerts (`pic_alert_open`) come from PicAlertListener::openCountFor
  * (firing uptime alerts on the caller's sites).
+ *
+ * The TTE warning (`tte_warning`, FR-37) comes from the `tte` block the
+ * controller builds (TteHomeState::block), passed in so /home reads the TTE
+ * state once.
  */
 class AttentionBuilder
 {
@@ -47,14 +52,18 @@ class AttentionBuilder
         private readonly PicAlertListener $picAlerts,
     ) {}
 
-    /** @return list<array{kind: string, title: string, body: string, action: array{route: string, label: string}}> */
-    public function forUser(string $sub): array
+    /**
+     * @param  array<string, mixed>|null  $tte  TteHomeState::block() of the caller, null when unknown
+     * @return list<array{kind: string, title: string, body: string, action: array{route: string, label: string}}>
+     */
+    public function forUser(string $sub, ?array $tte = null): array
     {
         return self::compose(
             $this->gather('credentials', fn () => $this->securitySummary($sub)),
             $this->gather('vpn', fn () => $this->vpnAccounts($sub)),
             $this->gather('notices', fn () => $this->unacknowledgedNotices($sub)),
             $this->gather('pic_alerts', fn () => $this->picAlerts->openCountFor($sub)),
+            $tte,
         );
     }
 
@@ -65,9 +74,10 @@ class AttentionBuilder
      * @param  list<array{days_left: ?int, expires_at: ?string}>|null  $vpn  the caller's live VPN accounts
      * @param  int|null  $notices  recent security.new_login notices without an ack answer
      * @param  int|null  $picAlerts  open PIC alerts
+     * @param  array<string, mixed>|null  $tte  TteHomeState::block()
      * @return list<array{kind: string, title: string, body: string, action: array{route: string, label: string}}>
      */
-    public static function compose(?array $security, ?array $vpn, ?int $notices, ?int $picAlerts): array
+    public static function compose(?array $security, ?array $vpn, ?int $notices, ?int $picAlerts, ?array $tte = null): array
     {
         $items = [];
 
@@ -82,6 +92,11 @@ class AttentionBuilder
         $soonest = $vpn === null ? null : self::soonestExpiring($vpn);
         if ($soonest !== null) {
             $items[] = self::item(self::KIND_VPN_EXPIRING, self::vpnTitle($soonest['days_left']), self::vpnBody($soonest['expires_at']), '/account/services/vpn', 'Lihat VPN');
+        }
+
+        $tteItem = TteHomeState::attentionItem($tte);
+        if ($tteItem !== null) {
+            $items[] = $tteItem;
         }
 
         if ($notices !== null && $notices > 0) {

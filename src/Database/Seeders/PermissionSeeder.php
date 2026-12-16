@@ -34,6 +34,10 @@ class PermissionSeeder extends Seeder
             // the usage summary of the mobile app. One permission: the page
             // is small and its only action changes what every phone may run.
             'kisara-app.manage',
+
+            // Cek TTE (FR-38): verify a PDF and check the TTE account status
+            // of ANY person by NIK or email. Each status check is audited.
+            'asn-portal.tte.check',
         ];
 
         foreach ($permissions as $permission) {

@@ -1,0 +1,203 @@
+{
+ "warning": [],
+ "signatureCount": 3,
+ "description": "Dokumen valid, Sertifikat yang digunakan terpercaya",
+ "conclusion": "VALID",
+ "signatureInformations": [
+  {
+   "location": "null",
+   "id": "S-54DB0166A0E4FDA6D16F45EA6F90F6F8902CBB00A7E43B3EBBE7EF78EDEB1BF0",
+   "fieldName": "Signature3",
+   "digestAlgorithm": null,
+   "signatureAlgorithm": null,
+   "signerName": "BUDI CONTOH S",
+   "signatureFormat": "PAdES-BASELINE-T",
+   "lastSignature": false,
+   "ltv": false,
+   "certLevelCode": 0,
+   "certificateDetails": [
+    {
+     "id": "C-6D93CF20D7D0A2C0A82EBE7885CF2A995607D5F904F03472C5EC158C591FA3",
+     "signatureAlgoritm": "RSA with SHA256",
+     "issuerName": "CN=BSRE CA DS G1,O=Badan Siber dan Sandi Negara,C=ID",
+     "serialNumber": "537201548999014574114097955645338908257025629795",
+     "notAfterDate": "2026-10-15T03:39:04.000+00:00",
+     "keyUsages": [
+      "digitalSignature",
+      "nonRepudiation"
+     ],
+     "notBeforeDate": "2024-10-15T03:39:05.000+00:00",
+     "commonName": "BUDI CONTOH S"
+    },
+    {
+     "id": "C-E33A95940B8796ED15DFB58C99ADA0C62A654CE9A2E9437C412D03C94F43C8D8",
+     "signatureAlgoritm": "RSA with SHA384",
+     "issuerName": "C=ID,O=Kementerian Komunikasi dan Informatika,CN=Root CA Indonesia DS G1",
+     "serialNumber": "4629792161216829975",
+     "notAfterDate": "2032-11-18T04:01:16.000+00:00",
+     "keyUsages": [
+      "digitalSignature",
+      "keyCertSign",
+      "crlSign"
+     ],
+     "notBeforeDate": "2022-11-21T04:01:16.000+00:00",
+     "commonName": "BSRE CA DS G1"
+    },
+    {
+     "id": "C-BCBF5A85BD93EF2855BC5ABFBA744C4F63E4FD5BEC1AB6D453AFD540819C717E",
+     "signatureAlgoritm": "RSA with SHA256",
+     "issuerName": "C=ID,O=Kementerian Komunikasi dan Informatika,CN=Root CA Indonesia DS G1",
+     "serialNumber": "7738554213189961251",
+     "notAfterDate": "2038-08-23T04:55:22.000+00:00",
+     "keyUsages": [
+      "digitalSignature",
+      "keyCertSign",
+      "crlSign"
+     ],
+     "notBeforeDate": "2018-08-28T04:55:22.000+00:00",
+     "commonName": "Root CA Indonesia DS G1"
+    }
+   ],
+   "signatureDate": "2026-10-01T08:50:28.000+00:00",
+   "integrityValid": true,
+   "certificateTrusted": true,
+   "timestampInfomation": {
+    "id": "T-09BF4635F723E77819065AD463DDB575DF6DEA8BAA575D3B6904926E58530960",
+    "signerName": "Timestamp Authority BSRE BSSN",
+    "timestampDate": "2026-10-01T08:50:41.000+00:00"
+   },
+   "modified": false,
+   "reason": "null"
+  },
+  {
+   "location": "null",
+   "id": "S-C8CC0EC125203C42CF3C25A78FE9C3D61939BBEE99B5EE823799323362D300DA",
+   "fieldName": "Signature1",
+   "digestAlgorithm": null,
+   "signatureAlgorithm": null,
+   "signerName": "Siti Contoh",
+   "signatureFormat": "PAdES-BASELINE-T",
+   "lastSignature": false,
+   "ltv": false,
+   "certLevelCode": 0,
+   "certificateDetails": [
+    {
+     "id": "C-45153B5F18BDA09A1D605333802EF3AFB7641C74BA7537C9D1A8DDAD04933FFF",
+     "signatureAlgoritm": "RSA with SHA256",
+     "issuerName": "CN=BSRE CA DS G1,O=Badan Siber dan Sandi Negara,C=ID",
+     "serialNumber": "943048614485325870269990775891410734678162990987",
+     "notAfterDate": "2027-08-27T08:09:12.000+00:00",
+     "keyUsages": [
+      "digitalSignature",
+      "nonRepudiation"
+     ],
+     "notBeforeDate": "2025-08-27T08:09:13.000+00:00",
+     "commonName": "Siti Contoh"
+    },
+    {
+     "id": "C-E33A95940B8796ED15DFB58C99ADA0C62A654CE9A2E9437C412D03C94F43C8D8",
+     "signatureAlgoritm": "RSA with SHA384",
+     "issuerName": "C=ID,O=Kementerian Komunikasi dan Informatika,CN=Root CA Indonesia DS G1",
+     "serialNumber": "4629792161216829975",
+     "notAfterDate": "2032-11-18T04:01:16.000+00:00",
+     "keyUsages": [
+      "digitalSignature",
+      "keyCertSign",
+      "crlSign"
+     ],
+     "notBeforeDate": "2022-11-21T04:01:16.000+00:00",
+     "commonName": "BSRE CA DS G1"
+    },
+    {
+     "id": "C-BCBF5A85BD93EF2855BC5ABFBA744C4F63E4FD5BEC1AB6D453AFD540819C717E",
+     "signatureAlgoritm": "RSA with SHA256",
+     "issuerName": "C=ID,O=Kementerian Komunikasi dan Informatika,CN=Root CA Indonesia DS G1",
+     "serialNumber": "7738554213189961251",
+     "notAfterDate": "2038-08-23T04:55:22.000+00:00",
+     "keyUsages": [
+      "digitalSignature",
+      "keyCertSign",
+      "crlSign"
+     ],
+     "notBeforeDate": "2018-08-28T04:55:22.000+00:00",
+     "commonName": "Root CA Indonesia DS G1"
+    }
+   ],
+   "signatureDate": "2026-10-01T06:17:21.000+00:00",
+   "integrityValid": true,
+   "certificateTrusted": true,
+   "timestampInfomation": {
+    "id": "T-92843F5AA419717D42A5408C73E51107EA6AA19BE8F9DDAB3E322719849B1565",
+    "signerName": "Timestamp Authority BSRE BSSN",
+    "timestampDate": "2026-10-01T06:17:33.000+00:00"
+   },
+   "modified": false,
+   "reason": "null"
+  },
+  {
+   "location": "null",
+   "id": "S-9525FD2531316E9A44C51D9442B67060CB418CA88CE357D420303B98E5BC194C",
+   "fieldName": "Signature2",
+   "digestAlgorithm": null,
+   "signatureAlgorithm": null,
+   "signerName": "Andi Contoh",
+   "signatureFormat": "PAdES-BASELINE-T",
+   "lastSignature": false,
+   "ltv": false,
+   "certLevelCode": 0,
+   "certificateDetails": [
+    {
+     "id": "C-6FC848A1479B3A975B0C0D2B86BD43B7F3C887292630A21C5A92B800078737A0",
+     "signatureAlgoritm": "RSA with SHA256",
+     "issuerName": "CN=BSRE CA DS G1,O=Badan Siber dan Sandi Negara,C=ID",
+     "serialNumber": "473539426722588530055617818405077271777413999059",
+     "notAfterDate": "2026-10-07T03:01:22.000+00:00",
+     "keyUsages": [
+      "digitalSignature",
+      "nonRepudiation"
+     ],
+     "notBeforeDate": "2024-10-07T03:01:23.000+00:00",
+     "commonName": "Andi Contoh"
+    },
+    {
+     "id": "C-E33A95940B8796ED15DFB58C99ADA0C62A654CE9A2E9437C412D03C94F43C8D8",
+     "signatureAlgoritm": "RSA with SHA384",
+     "issuerName": "C=ID,O=Kementerian Komunikasi dan Informatika,CN=Root CA Indonesia DS G1",
+     "serialNumber": "4629792161216829975",
+     "notAfterDate": "2032-11-18T04:01:16.000+00:00",
+     "keyUsages": [
+      "digitalSignature",
+      "keyCertSign",
+      "crlSign"
+     ],
+     "notBeforeDate": "2022-11-21T04:01:16.000+00:00",
+     "commonName": "BSRE CA DS G1"
+    },
+    {
+     "id": "C-BCBF5A85BD93EF2855BC5ABFBA744C4F63E4FD5BEC1AB6D453AFD540819C717E",
+     "signatureAlgoritm": "RSA with SHA256",
+     "issuerName": "C=ID,O=Kementerian Komunikasi dan Informatika,CN=Root CA Indonesia DS G1",
+     "serialNumber": "7738554213189961251",
+     "notAfterDate": "2038-08-23T04:55:22.000+00:00",
+     "keyUsages": [
+      "digitalSignature",
+      "keyCertSign",
+      "crlSign"
+     ],
+     "notBeforeDate": "2018-08-28T04:55:22.000+00:00",
+     "commonName": "Root CA Indonesia DS G1"
+    }
+   ],
+   "signatureDate": "2026-10-01T06:57:11.000+00:00",
+   "integrityValid": true,
+   "certificateTrusted": true,
+   "timestampInfomation": {
+    "id": "T-1DCF61130F20FF41EEFBC7E36EF6A01BB791A1ED442A8A0143EF5460E7CD3A9F",
+    "signerName": "Timestamp Authority BSRE BSSN",
+    "timestampDate": "2026-10-01T06:57:23.000+00:00"
+   },
+   "modified": false,
+   "reason": "null"
+  }
+ ]
+}
