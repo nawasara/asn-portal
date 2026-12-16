@@ -1,0 +1,8 @@
+Real responses of the BSrE Esign Client Service (POST /api/v2/verify/pdf and
+POST /api/v2/user/check/status), captured 2026-12-16 for the Kisara Cek TTE
+plan (T-83). Structure, keys, types and values are verbatim (including the
+literal "null" strings, status_code as a STRING "1111" for ISSUE and as an
+INT 2011 for NOT_REGISTERED), except that signer names, certificate ids and
+serial numbers were replaced with made-up values: this repository is public.
+status-transient-400.txt is the text body of an HTTP 400 answered for
+registered users during a BSrE outage (05:17-05:26 UTC that day).
