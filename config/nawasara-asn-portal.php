@@ -50,6 +50,14 @@ return [
         'directory' => [
             'rate_limit_per_minute' => (int) env('KISARA_APP_DIRECTORY_RATE_PER_MINUTE', 30),
         ],
+        // Cek TTE (FR-36, FR-37): per-account limits on POST /tte/verify and
+        // POST /tte/status, on top of rate_limit_per_minute, and the largest
+        // PDF accepted. Each call reaches the BSrE Esign Client (Vault `esign`).
+        'tte' => [
+            'max_upload_mb' => (int) env('KISARA_APP_TTE_MAX_UPLOAD_MB', 10),
+            'verify_per_hour' => (int) env('KISARA_APP_TTE_VERIFY_PER_HOUR', 10),
+            'status_per_hour' => (int) env('KISARA_APP_TTE_STATUS_PER_HOUR', 10),
+        ],
         // Push devices not seen (no app open) for this many days are deleted
         // by the daily prune. Never below 31: the app's offline idle is 30.
         'devices' => [

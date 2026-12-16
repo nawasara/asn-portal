@@ -10,6 +10,7 @@ use Nawasara\AsnPortal\Http\Api\KisaraApp\LoginApprovalController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\MeController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\NotificationController;
 use Nawasara\AsnPortal\Http\Api\KisaraApp\NotificationPreferenceController;
+use Nawasara\AsnPortal\Http\Api\KisaraApp\TteController;
 
 /*
 |--------------------------------------------------------------------------
@@ -56,6 +57,15 @@ Route::get('/directory/{id}', [DirectoryController::class, 'show'])
     ->where('id', '[^/]{1,64}')
     ->name('directory.show');
 Route::get('/opds', [DirectoryController::class, 'opds'])->name('opds.index');
+
+// Cek TTE (FR-36, FR-37): each call goes to the BSrE Esign Client, so each
+// has its own per-account hourly bucket (default 10) on top of the group limit.
+Route::post('/tte/verify', [TteController::class, 'verify'])
+    ->middleware('throttle:nawasara-kisara-app-tte-verify')
+    ->name('tte.verify');
+Route::post('/tte/status', [TteController::class, 'status'])
+    ->middleware('throttle:nawasara-kisara-app-tte-status')
+    ->name('tte.status');
 
 // GET /kisara-app/public/config is NOT here: it needs no token and lives in a
 // separate group in AsnPortalServiceProvider (routes/kisara-app-public.php).

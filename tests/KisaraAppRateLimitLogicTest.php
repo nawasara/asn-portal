@@ -42,4 +42,20 @@ class KisaraAppRateLimitLogicTest extends TestCase
         $this->assertStringContainsString("KisaraAppRateLimit::perMinute(config('nawasara-asn-portal.kisara_app.rate_limit_per_minute'))", $provider);
         $this->assertStringContainsString('KisaraAppRateLimit::key(', $provider);
     }
+
+    public function test_tte_hourly_limits_default_to_ten_per_account(): void
+    {
+        $this->assertSame(10, KisaraAppRateLimit::perHourOr(null, 10));
+        $this->assertSame(10, KisaraAppRateLimit::perHourOr('0', 10));
+        $this->assertSame(10, KisaraAppRateLimit::perHourOr('abc', 10));
+        $this->assertSame(4, KisaraAppRateLimit::perHourOr('4', 10));
+
+        $config = file_get_contents(__DIR__.'/../config/nawasara-asn-portal.php');
+        $this->assertStringContainsString("env('KISARA_APP_TTE_VERIFY_PER_HOUR', 10)", $config);
+        $this->assertStringContainsString("env('KISARA_APP_TTE_STATUS_PER_HOUR', 10)", $config);
+
+        $routes = file_get_contents(__DIR__.'/../routes/kisara-app.php');
+        $this->assertStringContainsString("throttle:nawasara-kisara-app-tte-verify", $routes);
+        $this->assertStringContainsString("throttle:nawasara-kisara-app-tte-status", $routes);
+    }
 }

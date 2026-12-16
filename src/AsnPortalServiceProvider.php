@@ -40,6 +40,18 @@ class AsnPortalServiceProvider extends ServiceProvider
         // Firebase project, Vault group `fcm-kisara` (T-42, ends D-10).
         $this->app->singleton(Services\KisaraApp\PushSender::class, fn () => new Services\KisaraApp\FcmPushSender(new Services\KisaraApp\KisaraFcmChannel));
 
+        // BSrE Esign Client (Cek TTE): credentials read from Vault group
+        // `esign` on each call, so a rotation in the panel applies at once.
+        $this->app->singleton(Services\Tte\EsignClient::class, fn ($app) => new Services\Tte\EsignClient(
+            $app->make(\Illuminate\Http\Client\Factory::class),
+            fn () => [
+                'url' => \Nawasara\Vault\Facades\Vault::get(Services\Tte\EsignClient::VAULT_GROUP, 'url'),
+                'username' => \Nawasara\Vault\Facades\Vault::get(Services\Tte\EsignClient::VAULT_GROUP, 'username'),
+                'password' => \Nawasara\Vault\Facades\Vault::get(Services\Tte\EsignClient::VAULT_GROUP, 'password'),
+            ],
+            $app->make('log'),
+        ));
+
         // Codes are HMAC'd with the app key, so a cache dump alone does not
         // reveal them.
         $this->app->bind(Services\OtpChallenge::class, fn ($app) => new Services\OtpChallenge(
@@ -282,6 +294,17 @@ class AsnPortalServiceProvider extends ServiceProvider
                 ->by(KisaraAppDirectory::rateLimitKey(is_string($sub) ? $sub : null, (string) $request->ip()));
         });
 
+        // Cek TTE (FR-36, FR-37): per employee per hour, one bucket each. A
+        // verification can hold a PHP worker and the Esign Client for 90 s.
+        foreach (['verify', 'status'] as $tteAction) {
+            RateLimiter::for('nawasara-kisara-app-tte-'.$tteAction, function (Request $request) use ($tteAction) {
+                $sub = $request->attributes->get('staff_sub');
+
+                return Limit::perHour(KisaraAppRateLimit::perHourOr(config('nawasara-asn-portal.kisara_app.tte.'.$tteAction.'_per_hour'), 10))
+                    ->by('kisara-app-tte-'.$tteAction.':'.(is_string($sub) && $sub !== '' ? $sub : 'ip:'.$request->ip()));
+            });
+        }
+
         // Test notification: 3 per hour per employee. Each one reaches real phones.
         RateLimiter::for('nawasara-kisara-app-test-notification', function (Request $request) {
             $sub = $request->attributes->get('staff_sub');
@@ -441,6 +464,14 @@ class AsnPortalServiceProvider extends ServiceProvider
                 ->call(fn () => app(\Nawasara\AsnPortal\Services\KisaraApp\LoginApprovalCleanup::class)->run())
                 ->name('nawasara-asn-portal:prune-kisara-app-login-approvals')
                 ->dailyAt('04:05')
+                ->timezone('Asia/Jakarta')
+                ->withoutOverlapping(30);
+
+            // Cek TTE statistics older than 90 days (FR-38).
+            $this->app->make(Schedule::class)
+                ->call(fn () => app(\Nawasara\AsnPortal\Services\Tte\TteUsage::class)->prune())
+                ->name('nawasara-asn-portal:prune-kisara-app-tte-checks')
+                ->dailyAt('04:10')
                 ->timezone('Asia/Jakarta')
                 ->withoutOverlapping(30);
 

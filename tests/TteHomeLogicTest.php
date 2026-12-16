@@ -1,0 +1,128 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Nawasara\AsnPortal\Tests;
+
+use Nawasara\AsnPortal\Services\KisaraApp\AttentionBuilder;
+use Nawasara\AsnPortal\Support\Tte\TteHomeState;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The TTE warning on the app home (FR-37): the `tte` block of GET /home and
+ * its "Perlu perhatian" item, built from the last status check and the
+ * certificate end date recorded from the ASN's own document (FR-36).
+ */
+class TteHomeLogicTest extends TestCase
+{
+    private const GOOD = ['passkeys' => 1, 'authenticators' => 1];
+
+    private static function now(): \DateTimeImmutable
+    {
+        // 16 Dec 2026 12:00 WIB.
+        return new \DateTimeImmutable('2026-12-16T05:00:00+00:00');
+    }
+
+    private static function state(array $overrides = []): array
+    {
+        return $overrides + [
+            'status' => 'ISSUE',
+            'status_matched_by' => 'email',
+            'status_checked_at' => '2026-12-16T01:00:00+00:00',
+            'cert_not_after' => '2027-08-27T08:09:12+00:00',
+            'cert_recorded_at' => '2026-12-10T03:00:00+00:00',
+        ];
+    }
+
+    public function test_nothing_known_gives_no_block(): void
+    {
+        $this->assertNull(TteHomeState::block(null, self::now()));
+        $this->assertNull(TteHomeState::block(self::state(['status' => null, 'status_checked_at' => null, 'cert_not_after' => null, 'cert_recorded_at' => null]), self::now()));
+    }
+
+    public function test_active_account_far_from_expiry_has_no_warning(): void
+    {
+        $this->assertSame([
+            'status' => 'ISSUE',
+            'status_checked_at' => '2026-12-16T01:00:00+00:00',
+            'cert_not_after' => '2027-08-27T08:09:12+00:00',
+            'cert_recorded_at' => '2026-12-10T03:00:00+00:00',
+            'days_left' => 254,
+            'warn' => null,
+            'warn_key' => null,
+            'refresh_due' => false,
+        ], TteHomeState::block(self::state(), self::now()));
+    }
+
+    public function test_bad_statuses_warn_in_priority_order(): void
+    {
+        $warn = fn (string $status) => TteHomeState::block(self::state(['status' => $status]), self::now())['warn'];
+
+        $this->assertSame('revoked', $warn('REVOKE'));
+        $this->assertSame('suspended', $warn('SUSPEND'));
+        $this->assertSame('expired', $warn('EXPIRED'));
+        $this->assertNull($warn('RENEW'));
+        $this->assertNull($warn('NOT_REGISTERED'));
+    }
+
+    public function test_expiring_within_thirty_days_warns_with_days_left(): void
+    {
+        // 30 days left in WIB calendar days: 15 Jan 2027 (WIB).
+        $block = TteHomeState::block(self::state(['cert_not_after' => '2027-01-15T03:00:00+00:00']), self::now());
+        $this->assertSame('expiring_soon', $block['warn']);
+        $this->assertSame(30, $block['days_left']);
+        $this->assertSame('expiring_soon:2027-01-15T03:00:00+00:00:ISSUE', $block['warn_key']);
+
+        $later = TteHomeState::block(self::state(['cert_not_after' => '2027-01-16T03:00:00+00:00']), self::now());
+        $this->assertNull($later['warn']);
+
+        $today = TteHomeState::block(self::state(['cert_not_after' => '2026-12-16T16:00:00+00:00']), self::now());
+        $this->assertSame(0, $today['days_left'], '23:00 WIB the same day');
+        $this->assertSame('expiring_soon', $today['warn']);
+    }
+
+    public function test_recorded_certificate_in_the_past_warns_expired_unless_a_later_check_says_active(): void
+    {
+        $ended = '2026-10-15T03:39:04+00:00';
+
+        $this->assertSame('expired', TteHomeState::block(self::state(['cert_not_after' => $ended, 'status' => null, 'status_checked_at' => null]), self::now())['warn']);
+        $this->assertSame('expired', TteHomeState::block(self::state(['cert_not_after' => $ended, 'status_checked_at' => '2026-10-01T00:00:00+00:00']), self::now())['warn']);
+        // Checked ISSUE after that date: renewed, the recorded date is just old.
+        $this->assertNull(TteHomeState::block(self::state(['cert_not_after' => $ended]), self::now())['warn']);
+    }
+
+    public function test_refresh_is_due_once_a_day_and_only_after_a_first_check(): void
+    {
+        $this->assertFalse(TteHomeState::block(self::state(['status_checked_at' => '2026-12-15T06:00:00+00:00']), self::now())['refresh_due']);
+        $this->assertTrue(TteHomeState::block(self::state(['status_checked_at' => '2026-12-15T05:00:00+00:00']), self::now())['refresh_due']);
+        $this->assertFalse(TteHomeState::block(self::state(['status' => null, 'status_checked_at' => null]), self::now())['refresh_due']);
+    }
+
+    public function test_attention_item_texts(): void
+    {
+        $item = fn (array $s) => TteHomeState::attentionItem(TteHomeState::block(self::state($s), self::now()));
+
+        $this->assertSame([
+            'kind' => 'tte_warning',
+            'title' => 'TTE Anda berakhir 12 hari lagi',
+            'body' => 'Perbarui sertifikat sebelum 28 Des.',
+            'action' => ['route' => '/services-launcher/tte', 'label' => 'Cek TTE'],
+        ], $item(['cert_not_after' => '2026-12-28T03:00:00+00:00']));
+        $this->assertSame('TTE Anda berakhir hari ini', $item(['cert_not_after' => '2026-12-16T10:00:00+00:00'])['title']);
+        $this->assertSame('Sertifikat TTE sudah berakhir', $item(['status' => 'EXPIRED'])['title']);
+        $this->assertSame('Akun TTE ditangguhkan', $item(['status' => 'SUSPEND'])['title']);
+        $this->assertSame('Sertifikat TTE dicabut', $item(['status' => 'REVOKE'])['title']);
+        $this->assertNull($item([]));
+        $this->assertNull(TteHomeState::attentionItem(null));
+    }
+
+    public function test_home_attention_lists_the_tte_item_after_vpn(): void
+    {
+        $tte = TteHomeState::block(self::state(['status' => 'SUSPEND']), self::now());
+        $items = AttentionBuilder::compose(self::GOOD, [['days_left' => 5, 'expires_at' => null]], 2, null, $tte);
+
+        $this->assertSame(['vpn_expiring', 'tte_warning', 'security_notice_unacknowledged'], array_column($items, 'kind'));
+        $this->assertSame([], AttentionBuilder::compose(self::GOOD, [], 0, 0, TteHomeState::block(self::state(), self::now())));
+        $this->assertSame([], AttentionBuilder::compose(self::GOOD, [], 0, 0));
+    }
+}

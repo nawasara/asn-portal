@@ -20,6 +20,14 @@ final class KisaraAppRateLimit
         return $value > 0 ? $value : self::DEFAULT_PER_MINUTE;
     }
 
+    /** Configured hourly value when it is a positive integer, else $default. */
+    public static function perHourOr(mixed $configured, int $default): int
+    {
+        $value = is_numeric($configured) ? (int) $configured : 0;
+
+        return $value > 0 ? $value : $default;
+    }
+
     public static function key(?string $sub, string $ip): string
     {
         return $sub !== null && $sub !== '' ? 'kisara-app:'.$sub : 'kisara-app-ip:'.$ip;
