@@ -164,6 +164,6 @@ class TteReminderLogicTest extends TestCase
         // NIK has a BSrE account is never revealed.
         $controller = (string) file_get_contents(__DIR__.'/../src/Http/Api/KisaraApp/TteController.php');
         $this->assertStringContainsString("if (\$answer['outcome'] !== 'ok' || ! TteProfile::belongsTo(\$answer['profile'], \$nip)) {", $controller);
-        $this->assertSame(1, substr_count($controller, "'nik_mismatch'"), 'one answer for both cases');
+        $this->assertSame(1, substr_count($controller, "\$this->error(422, 'nik_mismatch'"), 'one answer for both cases');
     }
 }
