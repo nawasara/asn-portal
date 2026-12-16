@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Nawasara\AsnPortal\Services\Tte\EsignClient;
 use Nawasara\AsnPortal\Services\Tte\TteChecker;
 use Nawasara\AsnPortal\Services\Tte\TteUsage;
 use Nawasara\AsnPortal\Support\Tte\TteIdentity;
@@ -31,7 +32,7 @@ class StatusCheck extends Component
 
     public string $identity = '';
 
-    /** @var array{status: string, masked_identity: string, kind: string, message: ?string}|null */
+    /** @var array{status: string, masked_identity: string, kind: string, message: ?string, valid_until: ?string}|null */
     #[Locked]
     public ?array $result = null;
 
@@ -73,6 +74,13 @@ class StatusCheck extends Component
         $answer = app(TteChecker::class)->status($kind, $value, TteUsage::SOURCE_ADMIN);
         $status = $answer['outcome'] === 'ok' ? $answer['status'] : 'unavailable';
 
+        // FR-37b: by NIK, BSrE's profile also gives the certificate end date.
+        $validUntil = null;
+        if ($kind === TteIdentity::NIK && $answer['outcome'] === 'ok') {
+            $profile = app(EsignClient::class)->profile($value);
+            $validUntil = $profile['outcome'] === 'ok' ? $profile['profile']['valid_until'] : null;
+        }
+
         try {
             activity(self::LOG_NAME)
                 ->causedBy(Auth::user())
@@ -95,7 +103,7 @@ class StatusCheck extends Component
             return;
         }
 
-        $this->result = ['status' => $status, 'masked_identity' => $masked, 'kind' => $kind, 'message' => $answer['message']];
+        $this->result = ['status' => $status, 'masked_identity' => $masked, 'kind' => $kind, 'message' => $answer['message'], 'valid_until' => $validUntil];
     }
 
     /**

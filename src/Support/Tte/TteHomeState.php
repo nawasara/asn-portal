@@ -14,10 +14,10 @@ namespace Nawasara\AsnPortal\Support\Tte;
  *                                  check since then (an ISSUE after it means renewed)
  *   expiring_soon                  recorded end date within EXPIRING_DAYS
  *
- * The two date rules and the date fields apply only with $withCertificate
- * (config kisara_app.tte.record_own_certificate, D-25, off by default).
- * Off: cert_not_after, cert_recorded_at and days_left are null and only the
- * status warns.
+ * The end date (`cert_not_after`, a WIB calendar date Y-m-d) comes from the
+ * ASN's reminder (FR-37b, D-27: BSrE profile, refreshed weekly) or, only
+ * with $withOwnCertificate (D-25, off by default), from a document they
+ * signed. Without either, the date fields are null and only the status warns.
  */
 final class TteHomeState
 {
@@ -33,44 +33,56 @@ final class TteHomeState
     private const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
     /**
-     * @param  array{status?: ?string, status_checked_at?: mixed, cert_not_after?: mixed, cert_recorded_at?: mixed}|null  $state  stored row
-     * @return array{status: ?string, status_checked_at: ?string, cert_not_after: ?string, cert_recorded_at: ?string, days_left: ?int, warn: ?string, warn_key: ?string, refresh_due: bool}|null
+     * @param  array{status?: ?string, status_checked_at?: mixed, cert_not_after?: mixed, cert_recorded_at?: mixed}|null  $state  stored own state
+     * @param  array{cert_not_after?: ?string, checked_at?: mixed, nik_last4?: ?string}|null  $reminder  stored reminder (FR-37b), the D-27 date source
+     * @return array{status: ?string, status_checked_at: ?string, cert_not_after: ?string, cert_recorded_at: ?string, days_left: ?int, reminder: bool, warn: ?string, warn_key: ?string, refresh_due: bool}|null
      */
-    public static function block(?array $state, \DateTimeImmutable $now, bool $withCertificate): ?array
+    public static function block(?array $state, ?array $reminder, \DateTimeImmutable $now, bool $withOwnCertificate): ?array
     {
-        if ($state === null) {
-            return null;
-        }
-
         $status = is_string($state['status'] ?? null) ? $state['status'] : null;
         $checkedAt = self::instant($state['status_checked_at'] ?? null);
-        $notAfter = $withCertificate ? self::instant($state['cert_not_after'] ?? null) : null;
-        if ($status === null && $notAfter === null) {
+
+        // The end date as a WIB calendar date: from the reminder (BSrE
+        // profile, D-27) first, else from the ASN's own document (D-25).
+        if ($reminder !== null) {
+            $endDate = self::wibDate($reminder['cert_not_after'] ?? null);
+            $recordedAt = self::instant($reminder['checked_at'] ?? null);
+        } elseif ($withOwnCertificate) {
+            $endDate = self::wibDate($state['cert_not_after'] ?? null);
+            $recordedAt = self::instant($state['cert_recorded_at'] ?? null);
+        } else {
+            $endDate = null;
+            $recordedAt = null;
+        }
+
+        if ($status === null && $endDate === null && $reminder === null) {
             return null;
         }
 
-        $daysLeft = $notAfter === null ? null : self::calendarDays($now, $notAfter);
-        $renewedSince = $status === 'ISSUE' && $checkedAt !== null && $notAfter !== null && $checkedAt > $notAfter;
+        $daysLeft = $endDate === null ? null : self::calendarDays($now, $endDate);
+        $renewedSince = $status === 'ISSUE' && $checkedAt !== null && $endDate !== null
+            && $checkedAt->setTimezone(new \DateTimeZone('Asia/Jakarta'))->format('Y-m-d') > $endDate;
 
         $warn = match (true) {
             $status === 'REVOKE' => 'revoked',
             $status === 'SUSPEND' => 'suspended',
             $status === 'EXPIRED' => 'expired',
-            $notAfter !== null && $notAfter <= $now && ! $renewedSince => 'expired',
-            $notAfter !== null && $notAfter > $now && $daysLeft <= self::EXPIRING_DAYS => 'expiring_soon',
+            $daysLeft !== null && $daysLeft < 0 && ! $renewedSince => 'expired',
+            $daysLeft !== null && $daysLeft >= 0 && $daysLeft <= self::EXPIRING_DAYS => 'expiring_soon',
             default => null,
         };
 
         return [
             'status' => $status,
             'status_checked_at' => TteValues::iso($checkedAt),
-            'cert_not_after' => TteValues::iso($notAfter),
-            'cert_recorded_at' => $withCertificate ? TteValues::iso(self::instant($state['cert_recorded_at'] ?? null)) : null,
+            'cert_not_after' => $endDate,
+            'cert_recorded_at' => TteValues::iso($recordedAt),
             'days_left' => $daysLeft,
+            'reminder' => $reminder !== null,
             'warn' => $warn,
             // Changes when the situation changes, so a card the ASN closed
             // comes back for a new reason but not every day.
-            'warn_key' => $warn === null ? null : $warn.':'.(TteValues::iso($notAfter) ?? '').':'.($status ?? ''),
+            'warn_key' => $warn === null ? null : $warn.':'.($endDate ?? '').':'.($status ?? ''),
             'refresh_due' => $checkedAt !== null && $checkedAt <= $now->modify('-'.self::REFRESH_HOURS.' hours'),
         ];
     }
@@ -114,18 +126,26 @@ final class TteHomeState
         return TteValues::date($value);
     }
 
-    private static function calendarDays(\DateTimeImmutable $from, \DateTimeImmutable $to): int
+    /** Calendar days from today (WIB) to a Y-m-d date; negative once past. */
+    private static function calendarDays(\DateTimeImmutable $from, string $date): int
     {
-        $wib = new \DateTimeZone('Asia/Jakarta');
-        $a = new \DateTimeImmutable($from->setTimezone($wib)->format('Y-m-d'), $wib);
-        $b = new \DateTimeImmutable($to->setTimezone($wib)->format('Y-m-d'), $wib);
-
-        return (int) $a->diff($b)->format('%r%a');
+        return TteReminderSchedule::daysLeft($date, $from);
     }
 
-    private static function shortDate(string $iso): string
+    /** A Y-m-d date stays as is; an instant becomes its WIB calendar date. */
+    private static function wibDate(mixed $value): ?string
     {
-        $date = (new \DateTimeImmutable($iso))->setTimezone(new \DateTimeZone('Asia/Jakarta'));
+        if (is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1) {
+            return $value;
+        }
+        $instant = self::instant($value);
+
+        return $instant?->setTimezone(new \DateTimeZone('Asia/Jakarta'))->format('Y-m-d');
+    }
+
+    private static function shortDate(string $ymd): string
+    {
+        $date = new \DateTimeImmutable($ymd, new \DateTimeZone('Asia/Jakarta'));
 
         return $date->format('j').' '.self::MONTHS[(int) $date->format('n') - 1];
     }

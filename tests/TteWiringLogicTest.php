@@ -56,7 +56,7 @@ class TteWiringLogicTest extends TestCase
         $this->assertStringContainsString("'record_own_certificate' => (bool) env('KISARA_APP_TTE_RECORD_OWN_CERT', false)", self::read('config/nawasara-asn-portal.php'));
         $controller = self::read('src/Http/Api/KisaraApp/TteController.php');
         $this->assertStringContainsString("! self::recordsOwnCertificate()", $controller, 'verify records only when on');
-        $this->assertStringContainsString("TteHomeState::block(\$state, \$checkedAt ?? new \\DateTimeImmutable, self::recordsOwnCertificate())", $controller);
+        $this->assertStringContainsString("TteHomeState::block(\$state, \$reminder, \$checkedAt ?? new \\DateTimeImmutable('now', new \\DateTimeZone('UTC')), self::recordsOwnCertificate())", $controller);
         $this->assertStringContainsString("config('nawasara-asn-portal.kisara_app.tte.record_own_certificate', false)", self::read('src/Http/Api/KisaraApp/HomeController.php'));
     }
 
@@ -100,5 +100,36 @@ class TteWiringLogicTest extends TestCase
         $provider = self::read('src/AsnPortalServiceProvider.php');
         $this->assertStringContainsString('TteAdminUploads::class)->purge()', $provider);
         $this->assertStringContainsString("'nawasara-asn-portal:purge-tte-admin-uploads'", $provider);
+    }
+
+    public function test_reminder_routes_throttle_jobs_and_topic_are_wired(): void
+    {
+        $routes = self::read('routes/kisara-app.php');
+        $this->assertStringContainsString("Route::post('/tte/reminder', [TteController::class, 'storeReminder'])", $routes);
+        $this->assertStringContainsString("throttle:nawasara-kisara-app-tte-reminder", $routes);
+        $this->assertStringContainsString("Route::delete('/tte/reminder', [TteController::class, 'destroyReminder'])", $routes);
+        $this->assertStringContainsString("env('KISARA_APP_TTE_REMINDER_PER_HOUR', 5)", self::read('config/nawasara-asn-portal.php'));
+
+        $provider = self::read('src/AsnPortalServiceProvider.php');
+        $this->assertStringContainsString("'reminder' => 5", $provider);
+        $this->assertStringContainsString('TteReminderRefresher::class)->run()', $provider);
+        $this->assertStringContainsString('TteReminderNotifier::class)->run()', $provider);
+
+        $this->assertSame('security', \Nawasara\AsnPortal\Services\KisaraApp\NotificationTopics::channelFor(\Nawasara\AsnPortal\Services\Tte\TteReminderNotifier::TOPIC));
+        $this->assertTrue(\Nawasara\AsnPortal\Services\KisaraApp\NotificationTopics::pushEnabled(\Nawasara\AsnPortal\Services\Tte\TteReminderNotifier::TOPIC, false), 'the ASN chose the reminder; it cannot be muted separately');
+    }
+
+    public function test_reminder_accepts_only_the_callers_nip_and_stores_the_nik_encrypted(): void
+    {
+        $controller = self::read('src/Http/Api/KisaraApp/TteController.php');
+        $this->assertStringContainsString("TteProfile::belongsTo(\$answer['profile'], \$nip)", $controller);
+        $this->assertStringContainsString("'nik_mismatch'", $controller);
+
+        $store = self::read('src/Services/Tte/TteReminderStore.php');
+        $this->assertStringContainsString("'nik_encrypted' => Crypt::encryptString(\$nik)", $store);
+        $this->assertStringContainsString("['nik_encrypted', 'nik_last4', 'cert_not_after'", $store, 'only the encrypted NIK and its last four digits are written');
+        $migration = self::read('database/migrations/2026_12_04_100013_create_nawasara_kisara_app_tte_reminders_table.php');
+        $this->assertStringContainsString("\$table->text('nik_encrypted')", $migration);
+        $this->assertStringNotContainsString("string('nik'", $migration, 'no plain NIK column');
     }
 }

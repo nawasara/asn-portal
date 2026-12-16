@@ -6,3 +6,10 @@ INT 2011 for NOT_REGISTERED), except that signer names, certificate ids and
 serial numbers were replaced with made-up values: this repository is public.
 status-transient-400.txt is the text body of an HTTP 400 answered for
 registered users during a BSrE outage (05:17-05:26 UTC that day).
+
+profile-verified.json follows the real answer of GET /api/user/profile/{nik}
+(2026-12-16): same keys and value formats (berlaku_sampai as dd-mm-yyyy,
+PEM in `sertifikat`), with made-up name, NIP, email, serials and PEM body,
+and a second certificate added to cover "latest date wins".
+profile-email-400.txt is the HTTP 400 text body answered when an email is
+passed instead of a NIK.

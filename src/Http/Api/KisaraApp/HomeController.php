@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Log;
 use Nawasara\AsnPortal\Services\KisaraApp\AttentionBuilder;
+use Nawasara\AsnPortal\Services\Tte\TteReminderStore;
 use Nawasara\AsnPortal\Services\Tte\TteStateStore;
 use Nawasara\AsnPortal\Support\KisaraAppIdentity;
 use Nawasara\AsnPortal\Support\Tte\TteHomeState;
@@ -24,11 +25,11 @@ use Nawasara\AsnPortal\Support\Tte\TteHomeState;
  */
 class HomeController extends Controller
 {
-    public function __invoke(Request $request, AttentionBuilder $attention, TteStateStore $tteStates): JsonResponse
+    public function __invoke(Request $request, AttentionBuilder $attention, TteStateStore $tteStates, TteReminderStore $tteReminders): JsonResponse
     {
         $claims = (array) $request->attributes->get('staff_claims', []);
         $sub = (string) $request->attributes->get('staff_sub', '');
-        $tte = $sub === '' || KisaraAppIdentity::isReviewer($claims) ? null : $this->tte($tteStates, $sub);
+        $tte = $sub === '' || KisaraAppIdentity::isReviewer($claims) ? null : $this->tte($tteStates, $tteReminders, $sub);
 
         return response()->json(
             ['data' => ['attention' => $sub === '' ? [] : $attention->forUser($sub, $tte), 'tte' => $tte]],
@@ -38,10 +39,10 @@ class HomeController extends Controller
     }
 
     /** A failed read drops the block instead of failing /home. */
-    private function tte(TteStateStore $states, string $sub): ?array
+    private function tte(TteStateStore $states, TteReminderStore $reminders, string $sub): ?array
     {
         try {
-            return TteHomeState::block($states->forSub($sub), now('UTC')->toImmutable(), (bool) config('nawasara-asn-portal.kisara_app.tte.record_own_certificate', false));
+            return TteHomeState::block($states->forSub($sub), $reminders->forSub($sub), now('UTC')->toImmutable(), (bool) config('nawasara-asn-portal.kisara_app.tte.record_own_certificate', false));
         } catch (\Throwable $e) {
             Log::warning('kisara_app.home source failed, item skipped', ['source' => 'tte', 'error' => $e::class]);
 

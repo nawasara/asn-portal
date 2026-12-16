@@ -57,6 +57,8 @@ return [
             'max_upload_mb' => (int) env('KISARA_APP_TTE_MAX_UPLOAD_MB', 10),
             'verify_per_hour' => (int) env('KISARA_APP_TTE_VERIFY_PER_HOUR', 10),
             'status_per_hour' => (int) env('KISARA_APP_TTE_STATUS_PER_HOUR', 10),
+            // POST /tte/reminder (FR-37b): every attempt counts, mismatches included.
+            'reminder_per_hour' => (int) env('KISARA_APP_TTE_REMINDER_PER_HOUR', 5),
             // D-25: record the ASN's own certificate end date from documents
             // they signed and warn before it ends. Off: never recorded, never
             // shown; the home warning comes from the account status only.

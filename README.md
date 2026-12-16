@@ -65,6 +65,7 @@ KISARA_APP_TTE_VERIFY_PER_HOUR=10  # Cek TTE: verifikasi PDF per sub per jam (FR
 KISARA_APP_TTE_STATUS_PER_HOUR=10  # Cek TTE: cek status akun per sub per jam (FR-37)
 KISARA_APP_TTE_MAX_UPLOAD_MB=10    # PDF terbesar yang diterima POST /tte/verify
 KISARA_APP_TTE_RECORD_OWN_CERT=false  # D-25: catat dan tampilkan masa berlaku sertifikat ASN sendiri (bawaan mati)
+KISARA_APP_TTE_REMINDER_PER_HOUR=5 # POST /tte/reminder per sub per jam (semua percobaan, termasuk NIK tidak cocok)
 KISARA_APP_TTE_VERIFY_SLOTS=3      # verifikasi yang boleh berjalan bersamaan (aplikasi + panel); berikutnya 503 tte_busy
 KISARA_APP_DEVICE_STALE_DAYS=35   # HP yang tidak membuka aplikasi selama ini dihapus penjadwal harian 04:00 WIB; minimal 31
 KISARA_APP_MIN_VERSION_CODE=0          # versi minimum (version code Android); 0 = tanpa batas. Hanya bawaan: nilai dari halaman Aplikasi Kisara (tabel nawasara_kisara_app_settings) didahulukan
@@ -189,6 +190,8 @@ Middleware: `api.staff.identity` → `api.client:<KISARA_APP_KC_CLIENT>` → bat
 | GET | `/directory/{id}` | `{data:{name, nip, jabatan, unit, opd, email, email_is_official}}`. `email` = mailbox Kisara Mail pribadi (tautan cPanel ke NIP itu saja, akun surat masih ada; `email_is_official: true`), selain itu email akun SSO walau pribadi (`false`), atau `null`. 404 `not_found` bila id tidak dikenal, palsu, atau orangnya tidak tampil. Batas sama dengan `/directory`. Log `kisara_app.directory viewed` (`found`, `sub`, `duration_ms`) |
 | POST | `/tte/verify` | Cek keaslian dokumen TTE (FR-36). Lihat **Cek TTE** di bawah |
 | POST | `/tte/status` | Status akun TTE milik pemanggil (FR-37). Lihat **Cek TTE** di bawah |
+| POST | `/tte/reminder` | Menyalakan pengingat masa berlaku TTE dengan NIK (FR-37b, D-27). Lihat **Cek TTE** |
+| DELETE | `/tte/reminder` | Mematikan pengingat; NIK dan tanggal dihapus seketika |
 | GET | `/opds` | `{data:[{id, name}]}`: OPD yang punya minimal satu ASN di direktori, urut nama; `id` = kode OPD. Di-cache 1 jam (`nawasara-asn-portal:kisara-app:directory-opds`) |
 
 #### Cek TTE (FR-36, FR-37, FR-38, D-21..D-24)
@@ -211,12 +214,26 @@ Lewat **Esign Client Service BSrE** di jaringan internal Pemkab (http, Basic Aut
 - 503 `tte_unavailable`.
 - Email tidak disimpan dan tidak masuk log. Yang disimpan (tabel `nawasara_kisara_app_tte_states`, satu baris per `sub`): status terakhir dari BSrE, `matched_by`, waktu cek, dan (hanya bila D-25 menyala) masa berlaku sertifikat dari verifikasi dokumen sendiri.
 
+`POST /tte/reminder` (FR-37b, D-27; throttle `nawasara-kisara-app-tte-reminder`, 5/jam per `sub`, semua percobaan dihitung):
+
+- Permintaan JSON `{nik}` (16 angka). Field lain atau NIK salah bentuk: 422 `validation_failed` (`details.field` `nik`/`unknown`). Bukan ASN atau peninjau toko: 403 `not_eligible`.
+- Server memanggil Esign Client `GET /api/user/profile/{nik}` (Basic Auth, 15 dtk). **Hanya diterima bila `data.nip` profil = NIP token**; selain itu (termasuk profil tidak ada) 422 `nik_mismatch` "NIK ini tidak cocok dengan akun Anda." tanpa data profil apa pun. Esign Client tidak terjangkau (termasuk 400 teks "Gagal :null"): 503 `tte_unavailable`.
+- 200 `{data:{cert_not_after: "Y-m-d"|null, masked_nik: "••••••••••••1234", reminder: true}}`. `cert_not_after` = `berlaku_sampai` terjauh dari `sertifikat[]` (tanggal kalender WIB). Nama, email, DN, PEM, dan serial dari profil dibuang dan tidak pernah disimpan, dikembalikan, atau dicatat.
+- Tabel `nawasara_kisara_app_tte_reminders` (satu baris per `sub`): NIK **terenkripsi** dengan `APP_KEY` (`Crypt`), empat digit terakhir untuk tampilan, tanggal, waktu cek, daftar pengingat terkirim. NIK tidak pernah masuk log dan tidak pernah dikirim balik utuh.
+- `DELETE /tte/reminder`: 204, baris (NIK + tanggal) dihapus seketika.
+- Penjadwal: `refresh-tte-reminders` Senin 02:30 WIB membaca ulang tanggal dari BSrE satu per satu (jeda 0,2 dtk; gagal = tanggal lama dipertahankan; NIK yang tak bisa didekripsi setelah `APP_KEY` diganti = pengingat dihapus). `notify-tte-reminders` tiap hari 07:05 WIB: kabar topik `security.tte_expiring` (selalu aktif, kanal keamanan; push `type` = `security.tte_expiring`, data kotak `{type:"tte", route:"/services-launcher/tte"}`) pada 30, 14, 7, 1 hari kalender WIB sebelum tanggal: "TTE Anda berakhir N hari lagi" / "TTE Anda berakhir besok", isi "Perpanjang sertifikat sebelum 13 Des 2028.". Tiap ambang sekali per tanggal (compare-and-set di baris), sertifikat diperpanjang = daftar baru.
+- **Kebijakan privasi wajib menyebut pemrosesan NIK ini** (sukarela, terenkripsi, untuk pengingat, dihapus saat dimatikan).
+
+`/tte/status` dan blok `tte` `/home` menambah `cert_not_after` (Y-m-d WIB), `days_left`, `reminder` (bool), dan di `/tte/status` `masked_nik`, bila pengingat ada. Peringatan `expiring_soon` (≤ 30 hari) dan `expired` (tanggal lewat, tanpa cek `ISSUE` sesudahnya) berasal dari tanggal pengingat; perekaman dari dokumen sendiri (D-25) tetap mati.
+
+Halaman panel: cek status dengan NIK juga menampilkan "Berlaku sampai" dari profil BSrE (audit tetap sama).
+
 Blok `tte` di `GET /home` (`TteHomeState`), `null` bila belum ada yang diketahui:
 
 ```json
-{"status": "ISSUE", "status_checked_at": "2026-12-16T01:00:00+00:00", "cert_not_after": "2027-01-15T03:00:00+00:00",
- "cert_recorded_at": "2026-12-10T03:00:00+00:00", "days_left": 30, "warn": "expiring_soon",
- "warn_key": "expiring_soon:2027-01-15T03:00:00+00:00:ISSUE", "refresh_due": false}
+{"status": "ISSUE", "status_checked_at": "2026-12-16T01:00:00+00:00", "cert_not_after": "2027-01-15",
+ "cert_recorded_at": "2026-12-10T03:00:00+00:00", "days_left": 30, "reminder": true, "warn": "expiring_soon",
+ "warn_key": "expiring_soon:2027-01-15:ISSUE", "refresh_due": false}
 ```
 
 `warn` (urutan prioritas): `revoked`, `suspended`, `expired` dari status terakhir `REVOKE`/`SUSPEND`/`EXPIRED`; selain itu `null`. **Hanya bila `KISARA_APP_TTE_RECORD_OWN_CERT` menyala (D-25)**: juga `expired` bila masa berlaku tercatat sudah lewat dan tidak ada cek `ISSUE` sesudahnya, dan `expiring_soon` bila ≤ 30 hari lagi (hari kalender WIB, `days_left`). Selama mati, `cert_not_after`, `cert_recorded_at`, dan `days_left` selalu `null` dan blok hanya ada bila sudah pernah ada status. `warn_key` berubah bila keadaannya berubah: aplikasi menyimpan kunci kartu yang ditutup dan menampilkannya lagi bila kuncinya lain. `refresh_due` = cek terakhir ≥ 24 jam lalu (hanya bila sudah pernah cek): aplikasi menyegarkan diam-diam dengan `POST /tte/status`. `/home` sendiri tidak pernah memanggil BSrE.

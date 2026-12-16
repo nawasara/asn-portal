@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Log;
 use Nawasara\AsnPortal\Services\MailboxDirectory;
 use Nawasara\AsnPortal\Services\Tte\EsignClient;
 use Nawasara\AsnPortal\Services\Tte\TteChecker;
+use Nawasara\AsnPortal\Services\Tte\TteReminderStore;
 use Nawasara\AsnPortal\Services\Tte\TteStateStore;
 use Nawasara\AsnPortal\Services\Tte\TteUsage;
 use Nawasara\AsnPortal\Services\Tte\TteVerifyGate;
@@ -17,6 +18,8 @@ use Nawasara\AsnPortal\Support\KisaraAppIdentity;
 use Nawasara\AsnPortal\Support\Tte\TteHomeState;
 use Nawasara\AsnPortal\Support\Tte\TteIdentity;
 use Nawasara\AsnPortal\Support\Tte\TtePdf;
+use Nawasara\AsnPortal\Support\Tte\TteProfile;
+use Nawasara\AsnPortal\Support\Tte\TteReminderSchedule;
 use Nawasara\AsnPortal\Support\Tte\TteStatusLookup;
 use Nawasara\AsnPortal\Support\Tte\TteValues;
 use Nawasara\AsnPortal\Support\Tte\TteVerifyPresenter;
@@ -60,6 +63,8 @@ class TteController extends Controller
         private readonly TteStateStore $states,
         private readonly MailboxDirectory $mailboxes,
         private readonly TteVerifyGate $gate,
+        private readonly TteReminderStore $reminders,
+        private readonly EsignClient $esign,
     ) {}
 
     public function verify(Request $request): JsonResponse
@@ -164,18 +169,82 @@ class TteController extends Controller
         // NO_OFFICIAL_EMAIL is not an answer from BSrE: nothing to remember.
         $checkedAt = $result['status'] === TteStatusLookup::NO_OFFICIAL_EMAIL ? null : now('UTC')->toImmutable();
         $state = null;
+        $reminder = null;
         try {
             if ($checkedAt !== null) {
                 $this->states->recordStatus($sub, $result['status'], $result['matched_by']);
             }
             $state = $this->states->forSub($sub);
+            $reminder = $this->reminders->forSub($sub);
         } catch (\Throwable $e) {
             Log::warning('kisara_app.tte.status state not saved', ['error' => $e::class, 'sub' => $sub]);
         }
 
         Log::info('kisara_app.tte.status answered', ['status' => $result['status'], 'matched_by' => $result['matched_by'], 'sub' => $sub]);
 
-        return $this->statusResponse($result, $state, $checkedAt);
+        return $this->statusResponse($result, $state, $checkedAt, $reminder);
+    }
+
+    /**
+     * POST /tte/reminder {nik} (FR-37b, D-27): turn on the expiry reminder.
+     * The NIK is accepted only when BSrE's profile for it carries the
+     * caller's own NIP; otherwise 422 nik_mismatch without any profile data.
+     * Stored encrypted; never logged or returned (masked ••••••••••••1234).
+     */
+    public function storeReminder(Request $request): JsonResponse
+    {
+        $claims = (array) $request->attributes->get('staff_claims', []);
+        $nip = KisaraAppIdentity::nip($claims);
+        if ($nip === null) {
+            // Not an ASN, or the store reviewer: nothing to remind about.
+            return $this->notEligible();
+        }
+        $sub = (string) ($claims['sub'] ?? '');
+
+        $body = $request->json()->all() + $request->request->all();
+        $unknown = array_diff(array_keys($body), ['nik']);
+        $nik = $body['nik'] ?? null;
+        if ($unknown !== [] || ! TteIdentity::validNik($nik)) {
+            $field = $unknown !== [] ? 'unknown' : 'nik';
+            Log::info('kisara_app.tte.reminder rejected', ['reason' => 'validation', 'field' => $field, 'sub' => $sub]);
+
+            return $this->error(422, 'validation_failed', $field === 'nik' ? 'NIK harus 16 angka.' : 'Permintaan tidak valid.', ['field' => $field]);
+        }
+
+        $answer = $this->esign->profile($nik);
+        if ($answer['outcome'] === 'unavailable') {
+            return $this->error(503, 'tte_unavailable', self::UNAVAILABLE_MESSAGE);
+        }
+        if ($answer['outcome'] !== 'ok' || ! TteProfile::belongsTo($answer['profile'], $nip)) {
+            Log::info('kisara_app.tte.reminder rejected', ['reason' => 'nik_mismatch', 'sub' => $sub]);
+
+            return $this->error(422, 'nik_mismatch', 'NIK ini tidak cocok dengan akun Anda.');
+        }
+
+        $validUntil = $answer['profile']['valid_until'];
+        $this->reminders->save($sub, $nik, $validUntil);
+        Log::info('kisara_app.tte.reminder saved', ['sub' => $sub, 'has_date' => $validUntil !== null]);
+
+        return response()->json(['data' => [
+            'cert_not_after' => $validUntil,
+            'masked_nik' => TteReminderSchedule::maskedNik(substr($nik, -4)),
+            'reminder' => true,
+        ]], 200, ['Cache-Control' => 'private, no-store']);
+    }
+
+    /** DELETE /tte/reminder: NIK and date removed at once. 204 always. */
+    public function destroyReminder(Request $request): JsonResponse
+    {
+        $claims = (array) $request->attributes->get('staff_claims', []);
+        if (KisaraAppIdentity::nip($claims) === null) {
+            return $this->notEligible();
+        }
+        $sub = (string) ($claims['sub'] ?? '');
+
+        $removed = $sub !== '' && $this->reminders->delete($sub);
+        Log::info('kisara_app.tte.reminder deleted', ['sub' => $sub, 'existed' => $removed]);
+
+        return response()->json(null, 204);
     }
 
     /** @return array{bytes: string, password: ?string}|array{error: JsonResponse} */
@@ -270,9 +339,9 @@ class TteController extends Controller
         return max(1, (int) config('nawasara-asn-portal.kisara_app.tte.max_upload_mb', 10)) * 1024 * 1024;
     }
 
-    private function statusResponse(array $result, ?array $state, ?\DateTimeImmutable $checkedAt): JsonResponse
+    private function statusResponse(array $result, ?array $state, ?\DateTimeImmutable $checkedAt, ?array $reminder = null): JsonResponse
     {
-        $block = TteHomeState::block($state, $checkedAt ?? new \DateTimeImmutable, self::recordsOwnCertificate());
+        $block = TteHomeState::block($state, $reminder, $checkedAt ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC')), self::recordsOwnCertificate());
 
         return response()->json(['data' => [
             'status' => $result['status'],
@@ -282,6 +351,9 @@ class TteController extends Controller
             'checked_at' => TteValues::iso($checkedAt),
             'cert_not_after' => $block['cert_not_after'] ?? null,
             'cert_recorded_at' => $block['cert_recorded_at'] ?? null,
+            'days_left' => $block['days_left'] ?? null,
+            'reminder' => $reminder !== null,
+            'masked_nik' => $reminder !== null ? TteReminderSchedule::maskedNik($reminder['nik_last4']) : null,
         ]], 200, ['Cache-Control' => 'private, no-store']);
     }
 

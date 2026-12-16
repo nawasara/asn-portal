@@ -296,11 +296,13 @@ class AsnPortalServiceProvider extends ServiceProvider
 
         // Cek TTE (FR-36, FR-37): per employee per hour, one bucket each. A
         // verification can hold a PHP worker and the Esign Client for 90 s.
-        foreach (['verify', 'status'] as $tteAction) {
-            RateLimiter::for('nawasara-kisara-app-tte-'.$tteAction, function (Request $request) use ($tteAction) {
+        // The reminder (FR-37b) is 5 an hour: every attempt, a NIK that does
+        // not match included, so NIKs cannot be tried against BSrE quickly.
+        foreach (['verify' => 10, 'status' => 10, 'reminder' => 5] as $tteAction => $tteDefault) {
+            RateLimiter::for('nawasara-kisara-app-tte-'.$tteAction, function (Request $request) use ($tteAction, $tteDefault) {
                 $sub = $request->attributes->get('staff_sub');
 
-                return Limit::perHour(KisaraAppRateLimit::perHourOr(config('nawasara-asn-portal.kisara_app.tte.'.$tteAction.'_per_hour'), 10))
+                return Limit::perHour(KisaraAppRateLimit::perHourOr(config('nawasara-asn-portal.kisara_app.tte.'.$tteAction.'_per_hour'), $tteDefault))
                     ->by('kisara-app-tte-'.$tteAction.':'.(is_string($sub) && $sub !== '' ? $sub : 'ip:'.$request->ip()));
             });
         }
@@ -472,6 +474,22 @@ class AsnPortalServiceProvider extends ServiceProvider
                 ->call(fn () => app(\Nawasara\AsnPortal\Services\Tte\TteUsage::class)->prune())
                 ->name('nawasara-asn-portal:prune-kisara-app-tte-checks')
                 ->dailyAt('04:10')
+                ->timezone('Asia/Jakarta')
+                ->withoutOverlapping(30);
+
+            // TTE expiry reminders (FR-37b): weekly re-read of the end dates
+            // from BSrE (Monday 02:30 WIB, gentle), daily notices at 07:05 WIB.
+            $this->app->make(Schedule::class)
+                ->call(fn () => app(\Nawasara\AsnPortal\Services\Tte\TteReminderRefresher::class)->run())
+                ->name('nawasara-asn-portal:refresh-tte-reminders')
+                ->weeklyOn(1, '02:30')
+                ->timezone('Asia/Jakarta')
+                ->withoutOverlapping(180);
+
+            $this->app->make(Schedule::class)
+                ->call(fn () => app(\Nawasara\AsnPortal\Services\Tte\TteReminderNotifier::class)->run())
+                ->name('nawasara-asn-portal:notify-tte-reminders')
+                ->dailyAt('07:05')
                 ->timezone('Asia/Jakarta')
                 ->withoutOverlapping(30);
 

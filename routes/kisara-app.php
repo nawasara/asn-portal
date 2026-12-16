@@ -66,6 +66,11 @@ Route::post('/tte/verify', [TteController::class, 'verify'])
 Route::post('/tte/status', [TteController::class, 'status'])
     ->middleware('throttle:nawasara-kisara-app-tte-status')
     ->name('tte.status');
+// Expiry reminder with a volunteered NIK (FR-37b, D-27): 5 an hour to turn on.
+Route::post('/tte/reminder', [TteController::class, 'storeReminder'])
+    ->middleware('throttle:nawasara-kisara-app-tte-reminder')
+    ->name('tte.reminder.store');
+Route::delete('/tte/reminder', [TteController::class, 'destroyReminder'])->name('tte.reminder.destroy');
 
 // GET /kisara-app/public/config is NOT here: it needs no token and lives in a
 // separate group in AsnPortalServiceProvider (routes/kisara-app-public.php).

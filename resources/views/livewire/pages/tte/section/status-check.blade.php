@@ -21,6 +21,9 @@
         <div class="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800">
             <span class="text-sm text-neutral-700 dark:text-neutral-200">{{ $result['masked_identity'] }}</span>
             <x-nawasara-ui::badge :color="\Nawasara\AsnPortal\Support\Tte\TteLabels::color($result['status'])">{{ \Nawasara\AsnPortal\Support\Tte\TteLabels::status($result['status']) }}</x-nawasara-ui::badge>
+            @if ($result['valid_until'] ?? null)
+                <span class="text-sm text-neutral-700 dark:text-neutral-200">Berlaku sampai {{ \Carbon\Carbon::parse($result['valid_until'])->locale('id')->translatedFormat('j M Y') }}</span>
+            @endif
             @if ($result['message'])
                 <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ $result['message'] }}</span>
             @endif

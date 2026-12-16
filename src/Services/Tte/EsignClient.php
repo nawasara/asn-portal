@@ -5,6 +5,8 @@ namespace Nawasara\AsnPortal\Services\Tte;
 use Closure;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Response;
+use Nawasara\AsnPortal\Support\Tte\TteIdentity;
+use Nawasara\AsnPortal\Support\Tte\TteProfile;
 use Nawasara\AsnPortal\Support\Tte\TteValues;
 use Psr\Log\LoggerInterface;
 
@@ -15,6 +17,7 @@ use Psr\Log\LoggerInterface;
  *
  *   POST {url}/api/v2/verify/pdf          {file: base64, password?}
  *   POST {url}/api/v2/user/check/status   {nik} or {email}
+ *   GET  {url}/api/user/profile/{nik}      profile with certificate end dates (FR-37b)
  *
  * Every call has a timeout (verify 90 s: 27 s was measured for 2.9 MB;
  * status 15 s) and follows no redirect. Outcomes:
@@ -68,7 +71,7 @@ class EsignClient
             $payload['password'] = $password;
         }
 
-        $result = $this->post('verify', '/api/v2/verify/pdf', $payload, self::VERIFY_TIMEOUT, allowRejected: true);
+        $result = $this->send('verify', 'POST', '/api/v2/verify/pdf', $payload, self::VERIFY_TIMEOUT, allowRejected: true);
         if ($result['outcome'] !== 'ok') {
             return $result;
         }
@@ -87,7 +90,7 @@ class EsignClient
      */
     public function checkStatus(string $kind, string $value): array
     {
-        $result = $this->post('status', '/api/v2/user/check/status', [$kind => $value], self::STATUS_TIMEOUT, allowRejected: false);
+        $result = $this->send('status', 'POST', '/api/v2/user/check/status', [$kind => $value], self::STATUS_TIMEOUT, allowRejected: false);
         if ($result['outcome'] !== 'ok') {
             return $result;
         }
@@ -105,6 +108,35 @@ class EsignClient
             'status_code' => TteValues::text($json['status_code'] ?? null, 16),
             'message' => TteValues::text($json['message'] ?? null, 300),
         ];
+    }
+
+    /**
+     * BSrE profile of a NIK (FR-37b), reduced by TteProfile::parse() to NIP,
+     * account status and latest certificate end date. The NIK is in the URL
+     * path, so it is validated first and the URL is never logged.
+     * `not_found`: BSrE answered but there is no usable profile.
+     *
+     * @return array{outcome: 'ok', profile: array{nip: string, status_user: ?string, valid_until: ?string}}|array{outcome: 'not_found'}|array{outcome: 'unavailable', reason: string}
+     */
+    public function profile(string $nik): array
+    {
+        if (! TteIdentity::validNik($nik)) {
+            return ['outcome' => 'unavailable', 'reason' => 'invalid_nik'];
+        }
+
+        $result = $this->send('profile', 'GET', '/api/user/profile/'.$nik, [], self::STATUS_TIMEOUT, allowRejected: false);
+        if ($result['outcome'] !== 'ok') {
+            return $result;
+        }
+
+        $profile = TteProfile::parse($result['json']);
+        if ($profile === null) {
+            $this->log->info('tte.esign.profile no profile');
+
+            return ['outcome' => 'not_found'];
+        }
+
+        return ['outcome' => 'ok', 'profile' => $profile];
     }
 
     /**
@@ -130,7 +162,7 @@ class EsignClient
     /**
      * @return array{outcome: 'ok', json: array<string, mixed>}|array{outcome: 'rejected', http_status: int}|array{outcome: 'unavailable', reason: string}
      */
-    private function post(string $op, string $path, array $payload, int $timeout, bool $allowRejected): array
+    private function send(string $op, string $method, string $path, array $payload, int $timeout, bool $allowRejected): array
     {
         $credentials = $this->resolvedCredentials();
         if ($credentials === null) {
@@ -141,14 +173,15 @@ class EsignClient
 
         $started = microtime(true);
         try {
-            $response = $this->http
+            $request = $this->http
                 ->withBasicAuth($credentials['username'], $credentials['password'])
                 ->acceptJson()
-                ->asJson()
                 ->connectTimeout(self::CONNECT_TIMEOUT)
                 ->timeout($timeout)
-                ->withOptions(['allow_redirects' => false])
-                ->post($credentials['url'].$path, $payload);
+                ->withOptions(['allow_redirects' => false]);
+            $response = $method === 'GET'
+                ? $request->get($credentials['url'].$path)
+                : $request->asJson()->post($credentials['url'].$path, $payload);
         } catch (\Throwable $e) {
             // The exception message can carry the internal URL: class only.
             $this->log->warning("tte.esign.{$op} failed", ['reason' => 'transport', 'error' => $e::class, 'duration_ms' => self::since($started)]);
