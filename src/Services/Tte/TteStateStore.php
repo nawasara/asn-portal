@@ -33,29 +33,25 @@ class TteStateStore
     /**
      * Keep the later of the stored and the new end date: verifying an older
      * document signed with a previous certificate must not move it back.
+     * Two statements, each atomic, no row lock: make sure the row exists,
+     * then move the date only forward with a conditional update.
      */
     public function recordCertificate(string $sub, \DateTimeImmutable $notAfter): void
     {
         $value = $notAfter->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
-        $now = now();
+        $now = now('UTC')->format('Y-m-d H:i:s');
 
-        DB::transaction(function () use ($sub, $value, $now) {
-            $current = DB::table(self::TABLE)->where('sub', $sub)->lockForUpdate()->value('cert_not_after');
-            if ($current !== null && (string) $current >= $value) {
-                return;
-            }
+        DB::table(self::TABLE)->insertOrIgnore([['sub' => $sub, 'created_at' => $now, 'updated_at' => $now]]);
 
-            DB::table(self::TABLE)->upsert(
-                [['sub' => $sub, 'cert_not_after' => $value, 'cert_recorded_at' => $now, 'created_at' => $now, 'updated_at' => $now]],
-                ['sub'],
-                ['cert_not_after', 'cert_recorded_at', 'updated_at'],
-            );
-        });
+        DB::table(self::TABLE)
+            ->where('sub', $sub)
+            ->where(fn ($q) => $q->whereNull('cert_not_after')->orWhere('cert_not_after', '<', $value))
+            ->update(['cert_not_after' => $value, 'cert_recorded_at' => $now, 'updated_at' => $now]);
     }
 
     public function recordStatus(string $sub, string $status, ?string $matchedBy): void
     {
-        $now = now();
+        $now = now('UTC')->format('Y-m-d H:i:s');
 
         DB::table(self::TABLE)->upsert(
             [['sub' => $sub, 'status' => $status, 'status_matched_by' => $matchedBy, 'status_checked_at' => $now, 'created_at' => $now, 'updated_at' => $now]],

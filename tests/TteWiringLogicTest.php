@@ -67,4 +67,38 @@ class TteWiringLogicTest extends TestCase
         $this->assertStringNotContainsString("json('nik')", $controller);
         $this->assertSame('Tanpa email dinas', TteLabels::status('NO_OFFICIAL_EMAIL'));
     }
+
+    public function test_verification_takes_a_slot_before_reading_the_document(): void
+    {
+        $this->assertStringContainsString("env('KISARA_APP_TTE_VERIFY_SLOTS', 3)", self::read('config/nawasara-asn-portal.php'));
+
+        $controller = self::read('src/Http/Api/KisaraApp/TteController.php');
+        $this->assertLessThan(strpos($controller, '$this->readDocument('), strpos($controller, '$this->gate->acquire()'));
+        $this->assertStringContainsString("'tte_busy'", $controller);
+        $this->assertStringContainsString('->release()', $controller);
+
+        $admin = self::read('src/Livewire/Tte/Section/Verify.php');
+        $this->assertLessThan(strpos($admin, '$this->document->get()'), strpos($admin, '->acquire()'));
+        $this->assertStringContainsString('->release()', $admin);
+    }
+
+    public function test_admin_sections_authorize_every_request_and_lock_their_results(): void
+    {
+        foreach (['Verify', 'StatusCheck', 'Usage'] as $section) {
+            $source = self::read('src/Livewire/Tte/Section/'.$section.'.php');
+            $this->assertMatchesRegularExpression('/public function boot\(\): void\s*\{\s*\$this->authorize\(\'asn-portal\.tte\.check\'\);/', $source, $section);
+        }
+        foreach (['Verify', 'StatusCheck'] as $section) {
+            $source = self::read('src/Livewire/Tte/Section/'.$section.'.php');
+            $this->assertMatchesRegularExpression('/#\[Locked\]\s*public \?array \$result/', $source, $section);
+            $this->assertMatchesRegularExpression('/#\[Locked\]\s*public \?string \$failure/', $source, $section);
+        }
+    }
+
+    public function test_admin_uploads_are_purged_on_a_schedule(): void
+    {
+        $provider = self::read('src/AsnPortalServiceProvider.php');
+        $this->assertStringContainsString('TteAdminUploads::class)->purge()', $provider);
+        $this->assertStringContainsString("'nawasara-asn-portal:purge-tte-admin-uploads'", $provider);
+    }
 }

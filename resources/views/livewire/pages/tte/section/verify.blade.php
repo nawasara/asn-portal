@@ -3,7 +3,7 @@
 @endphp
 <div class="mb-8">
     <x-nawasara-ui::page-header title="Cek Keaslian Dokumen TTE"
-        description="Unggah PDF bertanda tangan elektronik untuk diperiksa ke BSrE lewat Esign Client. Berkas tidak disimpan dan tidak dicatat di log." />
+        description="Unggah PDF bertanda tangan elektronik untuk diperiksa ke BSrE lewat Esign Client. Berkas sementara dihapus begitu selesai diperiksa (yang tidak jadi diperiksa paling lambat 15 menit) dan tidak dicatat di log." />
 
     <form wire:submit="verify" class="space-y-4 rounded-lg border border-gray-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-800">
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -13,7 +13,7 @@
                 <input type="file" wire:model="document" accept="application/pdf,.pdf"
                     class="mt-1 block w-full text-xs text-neutral-600 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-emerald-700 hover:file:bg-emerald-100 dark:text-neutral-400 dark:file:bg-emerald-900/30 dark:file:text-emerald-400" />
                 <div wire:loading wire:target="document" class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">Mengunggah...</div>
-                <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">PDF, maks 10 MB.</p>
+                <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">PDF, maks {{ intdiv(\Nawasara\AsnPortal\Http\Api\KisaraApp\TteController::maxBytes(), 1024 * 1024) }} MB.</p>
                 @error('document') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
             </div>
             <div>

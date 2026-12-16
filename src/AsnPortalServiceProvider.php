@@ -475,6 +475,14 @@ class AsnPortalServiceProvider extends ServiceProvider
                 ->timezone('Asia/Jakarta')
                 ->withoutOverlapping(30);
 
+            // PDFs left in Livewire's temporary directory by the admin Cek TTE
+            // page (abandoned uploads), deleted after 15 minutes.
+            $this->app->make(Schedule::class)
+                ->call(fn () => app(\Nawasara\AsnPortal\Services\Tte\TteAdminUploads::class)->purge())
+                ->name('nawasara-asn-portal:purge-tte-admin-uploads')
+                ->everyFiveMinutes()
+                ->withoutOverlapping(5);
+
             // VPN expiry notices at 14 and 3 days left (FR-15), once a day in WIB.
             $this->app->make(Schedule::class)
                 ->call(fn () => app(\Nawasara\AsnPortal\Services\KisaraApp\VpnExpiryNotifier::class)->run())

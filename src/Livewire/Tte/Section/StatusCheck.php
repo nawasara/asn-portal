@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Nawasara\AsnPortal\Services\Tte\TteChecker;
 use Nawasara\AsnPortal\Services\Tte\TteUsage;
@@ -31,18 +32,20 @@ class StatusCheck extends Component
     public string $identity = '';
 
     /** @var array{status: string, masked_identity: string, kind: string, message: ?string}|null */
+    #[Locked]
     public ?array $result = null;
 
+    #[Locked]
     public ?string $failure = null;
 
-    public function mount(): void
+    /** Every request, not only the first render. */
+    public function boot(): void
     {
         $this->authorize('asn-portal.tte.check');
     }
 
     public function check(): void
     {
-        $this->authorize('asn-portal.tte.check');
         $this->result = null;
         $this->failure = null;
 

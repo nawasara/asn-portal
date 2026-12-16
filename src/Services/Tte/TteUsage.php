@@ -45,7 +45,7 @@ class TteUsage
                 'source' => $source,
                 'outcome' => mb_substr($outcome, 0, 40),
                 'duration_ms' => max(0, $durationMs),
-                'created_at' => now(),
+                'created_at' => now('UTC')->format('Y-m-d H:i:s'),
             ]);
         } catch (\Throwable $e) {
             Log::warning('tte.usage record failed', ['kind' => $kind, 'error' => $e::class]);
@@ -62,7 +62,7 @@ class TteUsage
     {
         return Cache::remember(self::CACHE_KEY, self::CACHE_TTL, function () {
             $wib = new \DateTimeZone('Asia/Jakarta');
-            $start = now()->setTimezone($wib)->startOfDay()->subDays(self::SUMMARY_DAYS - 1);
+            $start = now('UTC')->setTimezone($wib)->startOfDay()->subDays(self::SUMMARY_DAYS - 1);
 
             $days = [];
             for ($i = 0; $i < self::SUMMARY_DAYS; $i++) {
@@ -72,7 +72,7 @@ class TteUsage
 
             DB::table(self::TABLE)
                 ->where('source', self::SOURCE_APP)
-                ->where('created_at', '>=', $start->copy()->utc())
+                ->where('created_at', '>=', $start->copy()->utc()->format('Y-m-d H:i:s'))
                 ->orderBy('id')
                 ->select(['kind', 'outcome', 'created_at'])
                 ->chunk(2000, function ($rows) use (&$days, &$outcomes, $wib) {
@@ -113,7 +113,7 @@ class TteUsage
     public function prune(): int
     {
         $started = microtime(true);
-        $cutoff = now()->subDays(self::RETENTION_DAYS);
+        $cutoff = now('UTC')->subDays(self::RETENTION_DAYS)->format('Y-m-d H:i:s');
         $removed = 0;
 
         try {

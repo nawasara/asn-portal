@@ -160,4 +160,23 @@ class TteVerifyLogicTest extends TestCase
         $this->assertTrue(TtePdf::looksEncrypted("%PDF-1.6\ntrailer << /Root 1 0 R /Encrypt 5 0 R >>"));
         $this->assertFalse(TtePdf::looksEncrypted("%PDF-1.6\ntrailer << /Root 1 0 R >>"));
     }
+
+    public function test_raw_body_needs_a_content_length_within_the_limit(): void
+    {
+        $this->assertSame(TtePdf::OK, TtePdf::rawLength('2048', 4096));
+        $this->assertSame(TtePdf::LENGTH_REQUIRED, TtePdf::rawLength(null, 4096), 'chunked upload without a length');
+        $this->assertSame(TtePdf::LENGTH_REQUIRED, TtePdf::rawLength('abc', 4096));
+        $this->assertSame(TtePdf::LENGTH_REQUIRED, TtePdf::rawLength('-5', 4096));
+        $this->assertSame(TtePdf::TOO_LARGE, TtePdf::rawLength('4097', 4096));
+    }
+
+    public function test_password_must_be_a_short_string(): void
+    {
+        $this->assertSame(['valid' => true, 'value' => null], TtePdf::password(null));
+        $this->assertSame(['valid' => true, 'value' => null], TtePdf::password(''));
+        $this->assertSame(['valid' => true, 'value' => 'rahasia'], TtePdf::password('rahasia'));
+        $this->assertSame(['valid' => false, 'value' => null], TtePdf::password(['rahasia']));
+        $this->assertSame(['valid' => false, 'value' => null], TtePdf::password(1234));
+        $this->assertSame(['valid' => false, 'value' => null], TtePdf::password(str_repeat('a', 257)));
+    }
 }

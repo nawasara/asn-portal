@@ -43,9 +43,9 @@ final class TteIdentity
     }
 
     /**
-     * "pr***go@ponorogo.go.id": first two and last two characters of the
-     * local part; a local part of four characters or fewer keeps only its
-     * first character ("a***@ponorogo.go.id").
+     * "pr***go@ponorogo.go.id": first two and last two characters of a local
+     * part of seven characters or more; a shorter one keeps only its first
+     * character ("a***@ponorogo.go.id"), so little of a short name shows.
      */
     public static function maskEmail(string $email): string
     {
@@ -54,7 +54,7 @@ final class TteIdentity
             return '***';
         }
         $local = substr($email, 0, $at);
-        $masked = mb_strlen($local) <= 4
+        $masked = mb_strlen($local) <= 6
             ? mb_substr($local, 0, 1).'***'
             : mb_substr($local, 0, 2).'***'.mb_substr($local, -2);
 
@@ -70,6 +70,20 @@ final class TteIdentity
     public static function mask(string $kind, string $value): string
     {
         return $kind === self::NIK ? self::maskNik($value) : self::maskEmail($value);
+    }
+
+    /**
+     * The token's `email` claim, only when Keycloak marks it verified
+     * (`email_verified` === true): an unverified address may belong to
+     * someone else (review S2).
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    public static function verifiedClaimEmail(array $claims): ?string
+    {
+        $email = $claims['email'] ?? null;
+
+        return ($claims['email_verified'] ?? null) === true && is_string($email) ? $email : null;
     }
 
     /**

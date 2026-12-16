@@ -36,12 +36,12 @@ class TteStatusLogicTest extends TestCase
         $this->assertNull(TteIdentity::normalizeEmail(null));
     }
 
-    public function test_masking_keeps_two_letters_at_each_end_of_the_local_part(): void
+    public function test_masking_keeps_two_letters_at_each_end_of_a_long_local_part(): void
     {
         $this->assertSame('pe***oh@ponorogo.go.id', TteIdentity::maskEmail('pegawai.contoh@ponorogo.go.id'));
-        $this->assertSame('pr***go@ponorogo.go.id', TteIdentity::maskEmail('pringgo@ponorogo.go.id'));
-        $this->assertSame('ab***de@ponorogo.go.id', TteIdentity::maskEmail('abcde@ponorogo.go.id'), 'five characters: first two, last two');
-        $this->assertSame('a***@ponorogo.go.id', TteIdentity::maskEmail('abcd@ponorogo.go.id'), 'four characters or fewer: first letter only');
+        $this->assertSame('pr***go@ponorogo.go.id', TteIdentity::maskEmail('pringgo@ponorogo.go.id'), 'seven characters: first two, last two');
+        $this->assertSame('a***@ponorogo.go.id', TteIdentity::maskEmail('abcdef@ponorogo.go.id'), 'six characters or fewer: first character only');
+        $this->assertSame('a***@ponorogo.go.id', TteIdentity::maskEmail('abcd@ponorogo.go.id'));
         $this->assertSame('a***@contoh.id', TteIdentity::maskEmail('a@contoh.id'));
         $this->assertSame('************0001', TteIdentity::maskNik(self::NIK));
         $this->assertSame('pe***oh@ponorogo.go.id', TteIdentity::mask('email', 'pegawai.contoh@ponorogo.go.id'));
@@ -163,5 +163,25 @@ class TteStatusLogicTest extends TestCase
 
         $this->assertSame(['outcome' => 'ok', 'status' => 'NO_OFFICIAL_EMAIL', 'matched_by' => null, 'masked_identity' => null, 'checked' => ['emails' => 0]], $result);
         $this->assertSame([], $calls);
+    }
+
+    public function test_account_email_claim_is_used_only_when_verified(): void
+    {
+        $this->assertSame('pegawai.contoh@ponorogo.go.id', TteIdentity::verifiedClaimEmail(['email' => 'pegawai.contoh@ponorogo.go.id', 'email_verified' => true]));
+        $this->assertNull(TteIdentity::verifiedClaimEmail(['email' => 'pegawai.contoh@ponorogo.go.id', 'email_verified' => false]));
+        $this->assertNull(TteIdentity::verifiedClaimEmail(['email' => 'pegawai.contoh@ponorogo.go.id', 'email_verified' => 'true']), 'only a real boolean true');
+        $this->assertNull(TteIdentity::verifiedClaimEmail(['email' => 'pegawai.contoh@ponorogo.go.id']));
+        $this->assertNull(TteIdentity::verifiedClaimEmail(['email' => ['x'], 'email_verified' => true]));
+    }
+
+    public function test_a_failed_mailbox_lookup_never_ends_as_not_registered_or_no_official_email(): void
+    {
+        $ok = fn (string $status) => ['outcome' => 'ok', 'status' => $status, 'matched_by' => null, 'masked_identity' => null, 'checked' => ['emails' => 0]];
+
+        $this->assertTrue(TteStatusLookup::incomplete($ok('NOT_REGISTERED'), true));
+        $this->assertTrue(TteStatusLookup::incomplete($ok('NO_OFFICIAL_EMAIL'), true));
+        $this->assertFalse(TteStatusLookup::incomplete($ok('ISSUE'), true), 'a registered answer from the account email stands');
+        $this->assertFalse(TteStatusLookup::incomplete($ok('NOT_REGISTERED'), false));
+        $this->assertFalse(TteStatusLookup::incomplete(['outcome' => 'unavailable'], true));
     }
 }

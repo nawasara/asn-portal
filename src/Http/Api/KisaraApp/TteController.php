@@ -12,6 +12,7 @@ use Nawasara\AsnPortal\Services\Tte\EsignClient;
 use Nawasara\AsnPortal\Services\Tte\TteChecker;
 use Nawasara\AsnPortal\Services\Tte\TteStateStore;
 use Nawasara\AsnPortal\Services\Tte\TteUsage;
+use Nawasara\AsnPortal\Services\Tte\TteVerifyGate;
 use Nawasara\AsnPortal\Support\KisaraAppIdentity;
 use Nawasara\AsnPortal\Support\Tte\TteHomeState;
 use Nawasara\AsnPortal\Support\Tte\TteIdentity;
@@ -28,8 +29,9 @@ use Nawasara\AsnPortal\Support\Tte\TteVerifyPresenter;
  *        or a raw body with Content-Type: application/pdf (no password)
  *        200 {data: {conclusion, description, signature_count, signatures: [...],
  *                    own_certificate_recorded: ISO-8601|null (always null while D-25 keeps it off)}}
- *        413 file_too_large · 422 validation_failed | not_pdf | password_required | password_invalid
- *        503 tte_unavailable
+ *        411 length_required (raw body without Content-Length) · 413 file_too_large
+ *        422 validation_failed | not_pdf | password_required | password_invalid
+ *        503 tte_busy (all verification slots taken) | tte_unavailable
  *   POST /api/v1/kisara-app/tte/status
  *        no fields (any field: 422 validation_failed, details.field "unknown")
  *        200 {data: {status, matched_by: email|null, masked_identity, checked: {emails},
@@ -39,7 +41,9 @@ use Nawasara\AsnPortal\Support\Tte\TteVerifyPresenter;
  *
  * Only the caller's own account is ever checked (D-22), and only with
  * official addresses (D-26): the Kisara Mail mailbox of the NIP, then the
- * account email from the token, each when it ends in @ponorogo.go.id. No
+ * account email from the token (only when email_verified is true), each
+ * when it ends in @ponorogo.go.id. A failed mailbox lookup never ends as
+ * NOT_REGISTERED or NO_OFFICIAL_EMAIL (503 instead). No
  * NIK and no private address ever goes to BSrE from the app. The document
  * stays in memory; emails and password are never stored or logged. The
  * ASN's own certificate dates are recorded and shown only while
@@ -55,6 +59,7 @@ class TteController extends Controller
         private readonly TteChecker $checker,
         private readonly TteStateStore $states,
         private readonly MailboxDirectory $mailboxes,
+        private readonly TteVerifyGate $gate,
     ) {}
 
     public function verify(Request $request): JsonResponse
@@ -69,7 +74,24 @@ class TteController extends Controller
         // gives up at 90 s. Keep PHP from stopping first.
         @set_time_limit(EsignClient::VERIFY_TIMEOUT + 30);
 
-        $maxBytes = max(1, (int) config('nawasara-asn-portal.kisara_app.tte.max_upload_mb', 10)) * 1024 * 1024;
+        // Take a slot before the document is read or sent anywhere (review B2).
+        $slot = $this->gate->acquire();
+        if ($slot === null) {
+            Log::info('kisara_app.tte.verify rejected', ['reason' => 'busy', 'sub' => $sub]);
+
+            return $this->error(503, 'tte_busy', 'Pemeriksaan sedang penuh, coba lagi sebentar lagi.');
+        }
+
+        try {
+            return $this->verifyWithSlot($request, $claims, $sub);
+        } finally {
+            $slot->release();
+        }
+    }
+
+    private function verifyWithSlot(Request $request, array $claims, string $sub): JsonResponse
+    {
+        $maxBytes = self::maxBytes();
 
         $input = $this->readDocument($request, $maxBytes);
         if (isset($input['error'])) {
@@ -129,15 +151,18 @@ class TteController extends Controller
             return $this->statusResponse($noOfficialEmail, null, null);
         }
 
-        $candidates = TteIdentity::ownCandidates($this->mailbox($nip), is_string($claims['email'] ?? null) ? $claims['email'] : null);
+        $mailbox = $this->mailbox($nip);
+        $candidates = TteIdentity::ownCandidates($mailbox['email'], TteIdentity::verifiedClaimEmail($claims));
         $result = $this->checker->ownStatus($candidates, TteUsage::SOURCE_APP);
 
-        if ($result['outcome'] !== 'ok') {
+        if ($result['outcome'] !== 'ok' || TteStatusLookup::incomplete($result, $mailbox['failed'])) {
+            Log::info('kisara_app.tte.status unavailable', ['mailbox_lookup_failed' => $mailbox['failed'], 'sub' => $sub]);
+
             return $this->error(503, 'tte_unavailable', self::UNAVAILABLE_MESSAGE);
         }
 
         // NO_OFFICIAL_EMAIL is not an answer from BSrE: nothing to remember.
-        $checkedAt = $result['status'] === TteStatusLookup::NO_OFFICIAL_EMAIL ? null : now()->toImmutable();
+        $checkedAt = $result['status'] === TteStatusLookup::NO_OFFICIAL_EMAIL ? null : now('UTC')->toImmutable();
         $state = null;
         try {
             if ($checkedAt !== null) {
@@ -159,6 +184,15 @@ class TteController extends Controller
         $file = $request->file('file');
 
         if ($file === null && str_starts_with(strtolower((string) $request->header('Content-Type')), 'application/pdf')) {
+            // Length first: never read a body larger than allowed (review S5).
+            $length = TtePdf::rawLength($request->header('Content-Length'), $maxBytes);
+            if ($length === TtePdf::LENGTH_REQUIRED) {
+                return ['error' => $this->error(411, 'length_required', 'Kirim berkas dengan Content-Length.')];
+            }
+            if ($length === TtePdf::TOO_LARGE) {
+                return ['error' => $this->tooLarge($maxBytes)];
+            }
+
             return ['bytes' => (string) $request->getContent(), 'password' => null];
         }
 
@@ -172,8 +206,8 @@ class TteController extends Controller
             return ['error' => $this->error(422, 'validation_failed', 'Pilih satu berkas PDF.', ['field' => $extraFields !== [] || $extraFiles !== [] ? 'unknown' : 'file'])];
         }
 
-        $password = $request->request->get('password');
-        if ($password !== null && (! is_string($password) || strlen($password) > 256)) {
+        $password = TtePdf::password($request->request->all()['password'] ?? null);
+        if (! $password['valid']) {
             return ['error' => $this->error(422, 'validation_failed', 'Sandi dokumen tidak valid.', ['field' => 'password'])];
         }
 
@@ -182,7 +216,7 @@ class TteController extends Controller
             return ['error' => $this->tooLarge($maxBytes)];
         }
 
-        return ['bytes' => (string) file_get_contents($file->getRealPath()), 'password' => $password === '' ? null : $password];
+        return ['bytes' => (string) file_get_contents($file->getRealPath()), 'password' => $password['value']];
     }
 
     /**
@@ -209,19 +243,31 @@ class TteController extends Controller
         return $notAfter;
     }
 
-    private function mailbox(string $nip): ?string
+    /**
+     * The ASN's Kisara Mail address. `failed` marks a lookup error, so a
+     * missing address from a broken source is never read as "has none".
+     *
+     * @return array{email: ?string, failed: bool}
+     */
+    private function mailbox(string $nip): array
     {
         if ($nip === KisaraAppIdentity::REVIEWER_NIP) {
-            return null;
+            return ['email' => null, 'failed' => false];
         }
 
         try {
-            return $this->mailboxes->personalAddress($nip);
+            return ['email' => $this->mailboxes->personalAddress($nip), 'failed' => false];
         } catch (\Throwable $e) {
             Log::warning('kisara_app.tte mailbox lookup failed', ['error' => $e::class]);
 
-            return null;
+            return ['email' => null, 'failed' => true];
         }
+    }
+
+    /** Largest PDF accepted, from kisara_app.tte.max_upload_mb (also used by the admin page). */
+    public static function maxBytes(): int
+    {
+        return max(1, (int) config('nawasara-asn-portal.kisara_app.tte.max_upload_mb', 10)) * 1024 * 1024;
     }
 
     private function statusResponse(array $result, ?array $state, ?\DateTimeImmutable $checkedAt): JsonResponse

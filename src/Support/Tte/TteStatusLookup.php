@@ -22,6 +22,21 @@ final class TteStatusLookup
     public const NO_OFFICIAL_EMAIL = 'NO_OFFICIAL_EMAIL';
 
     /**
+     * Whether a result must not be shown because an identity source failed
+     * (review S1): when the mailbox lookup failed, "not registered" and "no
+     * official email" may only mean we never asked with the right address.
+     * The caller answers 503 and stores nothing.
+     *
+     * @param  array<string, mixed>  $result  run()
+     */
+    public static function incomplete(array $result, bool $sourceFailed): bool
+    {
+        return $sourceFailed
+            && ($result['outcome'] ?? null) === 'ok'
+            && in_array($result['status'] ?? null, [self::NOT_REGISTERED, self::NO_OFFICIAL_EMAIL], true);
+    }
+
+    /**
      * @param  list<array{kind: string, value: string}>  $candidates  TteIdentity::ownCandidates()
      * @param  callable(string, string): array  $check  EsignClient::checkStatus()
      * @return array{outcome: 'unavailable'}|array{outcome: 'ok', status: string, matched_by: ?string, masked_identity: ?string, checked: array{emails: int}}

@@ -61,6 +61,9 @@ return [
             // they signed and warn before it ends. Off: never recorded, never
             // shown; the home warning comes from the account status only.
             'record_own_certificate' => (bool) env('KISARA_APP_TTE_RECORD_OWN_CERT', false),
+            // Verifications running at once, app and admin together; the next
+            // one gets 503 tte_busy. Each holds a PHP worker up to 90 s.
+            'verify_slots' => (int) env('KISARA_APP_TTE_VERIFY_SLOTS', 3),
         ],
         // Push devices not seen (no app open) for this many days are deleted
         // by the daily prune. Never below 31: the app's offline idle is 30.

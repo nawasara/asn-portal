@@ -18,9 +18,18 @@ class Usage extends Component
 
     public const CONNECTIVITY_TTL = 300;
 
-    public function mount(): void
+    /** False until the browser asks (wire:init), so the page renders without waiting for the probe. */
+    public bool $connectivityRequested = false;
+
+    /** Every request, not only the first render. */
+    public function boot(): void
     {
         $this->authorize('asn-portal.tte.check');
+    }
+
+    public function loadConnectivity(): void
+    {
+        $this->connectivityRequested = true;
     }
 
     #[Computed]
@@ -29,16 +38,19 @@ class Usage extends Component
         return app(TteUsage::class)->summary();
     }
 
-    /** @return array{success: bool, message: string, checked_at: int} */
+    /** @return array{success: bool, message: string, checked_at: int}|null null until requested */
     #[Computed]
-    public function connectivity(): array
+    public function connectivity(): ?array
     {
+        if (! $this->connectivityRequested) {
+            return null;
+        }
+
         return Cache::remember(self::CONNECTIVITY_CACHE_KEY, self::CONNECTIVITY_TTL, fn () => app(EsignClient::class)->testConnection() + ['checked_at' => time()]);
     }
 
     public function refreshData(): void
     {
-        $this->authorize('asn-portal.tte.check');
         app(TteUsage::class)->refresh();
         Cache::forget(self::CONNECTIVITY_CACHE_KEY);
         unset($this->summary, $this->connectivity);
