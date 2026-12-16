@@ -28,12 +28,12 @@ class TteEsignClientLogicTest extends TestCase
 
     private Factory $http;
 
-    private MemoryLogger $log;
+    private TteMemoryLogger $log;
 
     protected function setUp(): void
     {
         $this->http = new Factory;
-        $this->log = new MemoryLogger;
+        $this->log = new TteMemoryLogger;
     }
 
     private function client(?array $credentials = null): EsignClient
@@ -227,7 +227,7 @@ class TteEsignClientLogicTest extends TestCase
 }
 
 /** Collects log records so a test can check what would have been written. */
-final class MemoryLogger extends AbstractLogger
+final class TteMemoryLogger extends AbstractLogger
 {
     /** @var list<array{level: mixed, message: string, context: array}> */
     public array $records = [];
