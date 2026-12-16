@@ -19,6 +19,8 @@ final class TteLabels
         'NOT_REGISTERED' => 'Tidak terdaftar',
         'SUSPEND' => 'Ditangguhkan',
         'REVOKE' => 'Dicabut',
+        // Ours, not BSrE's: the ASN has no @ponorogo.go.id address (D-26).
+        'NO_OFFICIAL_EMAIL' => 'Tanpa email dinas',
     ];
 
     public const CONCLUSIONS = [
@@ -47,7 +49,7 @@ final class TteLabels
     {
         return match ($code) {
             'ISSUE', 'VALID' => 'success',
-            'NO_SIGNATURE', 'NOT_REGISTERED', 'NEW', 'WAITING_FOR_VERIFICATION', 'RENEW', 'NO_CERTIFICATE' => 'warning',
+            'NO_SIGNATURE', 'NOT_REGISTERED', 'NO_OFFICIAL_EMAIL', 'NEW', 'WAITING_FOR_VERIFICATION', 'RENEW', 'NO_CERTIFICATE' => 'warning',
             'unavailable', 'password_required', 'password_invalid' => 'neutral',
             default => 'danger',
         };

@@ -50,4 +50,21 @@ class TteWiringLogicTest extends TestCase
         $this->assertSame('Sah', TteLabels::conclusion('VALID'));
         $this->assertSame('Tidak sah atau berubah (INVALID)', TteLabels::conclusion('INVALID'));
     }
+
+    public function test_own_certificate_recording_is_off_unless_switched_on(): void
+    {
+        $this->assertStringContainsString("'record_own_certificate' => (bool) env('KISARA_APP_TTE_RECORD_OWN_CERT', false)", self::read('config/nawasara-asn-portal.php'));
+        $controller = self::read('src/Http/Api/KisaraApp/TteController.php');
+        $this->assertStringContainsString("! self::recordsOwnCertificate()", $controller, 'verify records only when on');
+        $this->assertStringContainsString("TteHomeState::block(\$state, \$checkedAt ?? new \\DateTimeImmutable, self::recordsOwnCertificate())", $controller);
+        $this->assertStringContainsString("config('nawasara-asn-portal.kisara_app.tte.record_own_certificate', false)", self::read('src/Http/Api/KisaraApp/HomeController.php'));
+    }
+
+    public function test_own_status_takes_no_input(): void
+    {
+        $controller = self::read('src/Http/Api/KisaraApp/TteController.php');
+        $this->assertStringContainsString("array_keys(\$request->json()->all() + \$request->request->all()) !== []", $controller);
+        $this->assertStringNotContainsString("json('nik')", $controller);
+        $this->assertSame('Tanpa email dinas', TteLabels::status('NO_OFFICIAL_EMAIL'));
+    }
 }

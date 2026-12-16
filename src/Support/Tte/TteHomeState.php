@@ -13,6 +13,11 @@ namespace Nawasara\AsnPortal\Support\Tte;
  *   expired                        recorded end date has passed, and no ISSUE
  *                                  check since then (an ISSUE after it means renewed)
  *   expiring_soon                  recorded end date within EXPIRING_DAYS
+ *
+ * The two date rules and the date fields apply only with $withCertificate
+ * (config kisara_app.tte.record_own_certificate, D-25, off by default).
+ * Off: cert_not_after, cert_recorded_at and days_left are null and only the
+ * status warns.
  */
 final class TteHomeState
 {
@@ -31,7 +36,7 @@ final class TteHomeState
      * @param  array{status?: ?string, status_checked_at?: mixed, cert_not_after?: mixed, cert_recorded_at?: mixed}|null  $state  stored row
      * @return array{status: ?string, status_checked_at: ?string, cert_not_after: ?string, cert_recorded_at: ?string, days_left: ?int, warn: ?string, warn_key: ?string, refresh_due: bool}|null
      */
-    public static function block(?array $state, \DateTimeImmutable $now): ?array
+    public static function block(?array $state, \DateTimeImmutable $now, bool $withCertificate): ?array
     {
         if ($state === null) {
             return null;
@@ -39,7 +44,7 @@ final class TteHomeState
 
         $status = is_string($state['status'] ?? null) ? $state['status'] : null;
         $checkedAt = self::instant($state['status_checked_at'] ?? null);
-        $notAfter = self::instant($state['cert_not_after'] ?? null);
+        $notAfter = $withCertificate ? self::instant($state['cert_not_after'] ?? null) : null;
         if ($status === null && $notAfter === null) {
             return null;
         }
@@ -60,7 +65,7 @@ final class TteHomeState
             'status' => $status,
             'status_checked_at' => TteValues::iso($checkedAt),
             'cert_not_after' => TteValues::iso($notAfter),
-            'cert_recorded_at' => TteValues::iso(self::instant($state['cert_recorded_at'] ?? null)),
+            'cert_recorded_at' => $withCertificate ? TteValues::iso(self::instant($state['cert_recorded_at'] ?? null)) : null,
             'days_left' => $daysLeft,
             'warn' => $warn,
             // Changes when the situation changes, so a card the ASN closed

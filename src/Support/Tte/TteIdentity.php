@@ -3,18 +3,21 @@
 namespace Nawasara\AsnPortal\Support\Tte;
 
 /**
- * Identities used to ask BSrE about a TTE account (D-21): an email or a
- * NIK. Validation, masking for display and audit, and the order tried for
+ * Identities used to ask BSrE about a TTE account: an email or a NIK.
+ * Validation, masking for display and audit, and the identities tried for
  * the ASN's own account.
  *
- * A NIK is never stored or logged by the server; the app keeps it on the
- * phone and sends it only with a status check (FR-37).
+ * Own account (D-26): only official addresses (exactly @ponorogo.go.id)
+ * ever go to BSrE; a private address or a NIK is never sent for the app.
+ * The admin page may still look up anyone by NIK or email (audited).
  */
 final class TteIdentity
 {
     public const EMAIL = 'email';
 
     public const NIK = 'nik';
+
+    public const OFFICIAL_DOMAIN = 'ponorogo.go.id';
 
     public static function validNik(mixed $value): bool
     {
@@ -31,15 +34,31 @@ final class TteIdentity
         return $value !== '' && strlen($value) <= 254 && filter_var($value, FILTER_VALIDATE_EMAIL) !== false ? $value : null;
     }
 
-    /** "pe***@ponorogo.go.id": two characters of the local part at most. */
+    /** Official address of the Pemkab: exactly this domain, any case, no subdomain. */
+    public static function isOfficialEmail(mixed $value): bool
+    {
+        $email = self::normalizeEmail($value);
+
+        return $email !== null && str_ends_with($email, '@'.self::OFFICIAL_DOMAIN);
+    }
+
+    /**
+     * "pr***go@ponorogo.go.id": first two and last two characters of the
+     * local part; a local part of four characters or fewer keeps only its
+     * first character ("a***@ponorogo.go.id").
+     */
     public static function maskEmail(string $email): string
     {
         $at = strrpos($email, '@');
         if ($at === false) {
             return '***';
         }
+        $local = substr($email, 0, $at);
+        $masked = mb_strlen($local) <= 4
+            ? mb_substr($local, 0, 1).'***'
+            : mb_substr($local, 0, 2).'***'.mb_substr($local, -2);
 
-        return mb_substr(substr($email, 0, $at), 0, 2).'***'.substr($email, $at);
+        return $masked.substr($email, $at);
     }
 
     /** "************0001": the last four digits only. */
@@ -54,22 +73,23 @@ final class TteIdentity
     }
 
     /**
-     * Own-account order (FR-37): the Kisara Mail mailbox, then the account
-     * email, then the NIK the ASN typed. Invalid and repeated values dropped.
+     * Own-account order (FR-37, D-26): the Kisara Mail mailbox, then the
+     * account email, each only when it is an official address. Invalid,
+     * private and repeated values are dropped.
      *
      * @return list<array{kind: string, value: string}>
      */
-    public static function ownCandidates(?string $mailbox, ?string $accountEmail, ?string $nik): array
+    public static function ownCandidates(?string $mailbox, ?string $accountEmail): array
     {
         $candidates = [];
         foreach ([$mailbox, $accountEmail] as $email) {
+            if (! self::isOfficialEmail($email)) {
+                continue;
+            }
             $email = self::normalizeEmail($email);
-            if ($email !== null && ! in_array($email, array_column($candidates, 'value'), true)) {
+            if (! in_array($email, array_column($candidates, 'value'), true)) {
                 $candidates[] = ['kind' => self::EMAIL, 'value' => $email];
             }
-        }
-        if (self::validNik($nik)) {
-            $candidates[] = ['kind' => self::NIK, 'value' => $nik];
         }
 
         return $candidates;

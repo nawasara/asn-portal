@@ -9,8 +9,9 @@ use Nawasara\AsnPortal\Support\Tte\TteStatusLookup;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Status akun TTE saya (FR-37, D-21, D-22): which identities are tried for
- * the ASN's own account, in which order, and how they are shown.
+ * Status akun TTE saya (FR-37, D-21, D-22, D-26): which identities are tried
+ * for the ASN's own account (official addresses only), in which order, and
+ * how they are shown.
  */
 class TteStatusLogicTest extends TestCase
 {
@@ -35,28 +36,45 @@ class TteStatusLogicTest extends TestCase
         $this->assertNull(TteIdentity::normalizeEmail(null));
     }
 
-    public function test_masking(): void
+    public function test_masking_keeps_two_letters_at_each_end_of_the_local_part(): void
     {
-        $this->assertSame('pe***@ponorogo.go.id', TteIdentity::maskEmail('pegawai.contoh@ponorogo.go.id'));
+        $this->assertSame('pe***oh@ponorogo.go.id', TteIdentity::maskEmail('pegawai.contoh@ponorogo.go.id'));
+        $this->assertSame('pr***go@ponorogo.go.id', TteIdentity::maskEmail('pringgo@ponorogo.go.id'));
+        $this->assertSame('ab***de@ponorogo.go.id', TteIdentity::maskEmail('abcde@ponorogo.go.id'), 'five characters: first two, last two');
+        $this->assertSame('a***@ponorogo.go.id', TteIdentity::maskEmail('abcd@ponorogo.go.id'), 'four characters or fewer: first letter only');
         $this->assertSame('a***@contoh.id', TteIdentity::maskEmail('a@contoh.id'));
         $this->assertSame('************0001', TteIdentity::maskNik(self::NIK));
-        $this->assertSame('pe***@ponorogo.go.id', TteIdentity::mask('email', 'pegawai.contoh@ponorogo.go.id'));
+        $this->assertSame('pe***oh@ponorogo.go.id', TteIdentity::mask('email', 'pegawai.contoh@ponorogo.go.id'));
         $this->assertSame('************0001', TteIdentity::mask('nik', self::NIK));
     }
 
-    public function test_own_candidates_are_mailbox_then_account_email_then_nik_without_duplicates(): void
+    public function test_only_ponorogo_go_id_addresses_are_official(): void
+    {
+        $this->assertTrue(TteIdentity::isOfficialEmail('pegawai.contoh@ponorogo.go.id'));
+        $this->assertTrue(TteIdentity::isOfficialEmail('Pegawai.Contoh@PONOROGO.GO.ID'));
+        $this->assertFalse(TteIdentity::isOfficialEmail('pegawai@dinas.ponorogo.go.id'), 'exact domain, no subdomain');
+        $this->assertFalse(TteIdentity::isOfficialEmail('pegawai@ponorogo.go.id.evil.test'));
+        $this->assertFalse(TteIdentity::isOfficialEmail('pegawai@gmail.com'));
+        $this->assertFalse(TteIdentity::isOfficialEmail(null));
+    }
+
+    public function test_own_candidates_are_official_mailbox_then_official_account_email_without_duplicates(): void
     {
         $this->assertSame([
             ['kind' => 'email', 'value' => 'pegawai.contoh@ponorogo.go.id'],
-            ['kind' => 'email', 'value' => 'pribadi@contoh.id'],
-            ['kind' => 'nik', 'value' => self::NIK],
-        ], TteIdentity::ownCandidates('pegawai.contoh@ponorogo.go.id', 'Pribadi@Contoh.id', self::NIK));
+            ['kind' => 'email', 'value' => 'pegawai.lain@ponorogo.go.id'],
+        ], TteIdentity::ownCandidates('pegawai.contoh@ponorogo.go.id', 'Pegawai.Lain@Ponorogo.go.id'));
 
         $this->assertSame(
             [['kind' => 'email', 'value' => 'pegawai.contoh@ponorogo.go.id']],
-            TteIdentity::ownCandidates('pegawai.contoh@ponorogo.go.id', 'PEGAWAI.contoh@ponorogo.go.id', null),
+            TteIdentity::ownCandidates('pegawai.contoh@ponorogo.go.id', 'PEGAWAI.contoh@ponorogo.go.id'),
         );
-        $this->assertSame([], TteIdentity::ownCandidates(null, 'bukan email', null));
+        $this->assertSame(
+            [['kind' => 'email', 'value' => 'pegawai.contoh@ponorogo.go.id']],
+            TteIdentity::ownCandidates(null, 'pegawai.contoh@ponorogo.go.id'),
+        );
+        $this->assertSame([], TteIdentity::ownCandidates(null, 'pribadi@gmail.com'), 'a private address never goes to BSrE');
+        $this->assertSame([], TteIdentity::ownCandidates(null, 'bukan email'));
     }
 
     /** @param  array<string, array>  $answers  value => client result */
@@ -76,19 +94,19 @@ class TteStatusLogicTest extends TestCase
 
     private const UNAVAILABLE = ['outcome' => 'unavailable', 'reason' => 'transport'];
 
-    private static function candidates(bool $withNik = false): array
+    private static function candidates(): array
     {
-        return TteIdentity::ownCandidates('pegawai.contoh@ponorogo.go.id', 'pribadi@contoh.id', $withNik ? self::NIK : null);
+        return TteIdentity::ownCandidates('pegawai.contoh@ponorogo.go.id', 'pegawai.lain@ponorogo.go.id');
     }
 
     public function test_first_registered_identity_wins_and_stops(): void
     {
         $calls = [];
-        $result = TteStatusLookup::run(self::candidates(true), self::checker([
+        $result = TteStatusLookup::run(self::candidates(), self::checker([
             'pegawai.contoh@ponorogo.go.id' => self::ok('ISSUE'),
         ], $calls));
 
-        $this->assertSame(['outcome' => 'ok', 'status' => 'ISSUE', 'matched_by' => 'email', 'masked_identity' => 'pe***@ponorogo.go.id', 'checked' => ['emails' => 1, 'nik' => false]], $result);
+        $this->assertSame(['outcome' => 'ok', 'status' => 'ISSUE', 'matched_by' => 'email', 'masked_identity' => 'pe***oh@ponorogo.go.id', 'checked' => ['emails' => 1]], $result);
         $this->assertCount(1, $calls);
     }
 
@@ -97,24 +115,12 @@ class TteStatusLogicTest extends TestCase
         $calls = [];
         $result = TteStatusLookup::run(self::candidates(), self::checker([
             'pegawai.contoh@ponorogo.go.id' => self::ok('NOT_REGISTERED'),
-            'pribadi@contoh.id' => self::ok('EXPIRED'),
+            'pegawai.lain@ponorogo.go.id' => self::ok('EXPIRED'),
         ], $calls));
 
         $this->assertSame('EXPIRED', $result['status']);
-        $this->assertSame('pr***@contoh.id', $result['masked_identity']);
-        $this->assertSame(['emails' => 2, 'nik' => false], $result['checked']);
-    }
-
-    public function test_nik_is_tried_last(): void
-    {
-        $calls = [];
-        $result = TteStatusLookup::run(self::candidates(true), self::checker([
-            'pegawai.contoh@ponorogo.go.id' => self::ok('NOT_REGISTERED'),
-            'pribadi@contoh.id' => self::ok('NOT_REGISTERED'),
-            self::NIK => self::ok('SUSPEND'),
-        ], $calls));
-
-        $this->assertSame(['outcome' => 'ok', 'status' => 'SUSPEND', 'matched_by' => 'nik', 'masked_identity' => '************0001', 'checked' => ['emails' => 2, 'nik' => true]], $result);
+        $this->assertSame('pe***in@ponorogo.go.id', $result['masked_identity']);
+        $this->assertSame(['emails' => 2], $result['checked']);
     }
 
     public function test_all_not_registered(): void
@@ -122,10 +128,10 @@ class TteStatusLogicTest extends TestCase
         $calls = [];
         $result = TteStatusLookup::run(self::candidates(), self::checker([
             'pegawai.contoh@ponorogo.go.id' => self::ok('NOT_REGISTERED'),
-            'pribadi@contoh.id' => self::ok('NOT_REGISTERED'),
+            'pegawai.lain@ponorogo.go.id' => self::ok('NOT_REGISTERED'),
         ], $calls));
 
-        $this->assertSame(['outcome' => 'ok', 'status' => 'NOT_REGISTERED', 'matched_by' => null, 'masked_identity' => null, 'checked' => ['emails' => 2, 'nik' => false]], $result);
+        $this->assertSame(['outcome' => 'ok', 'status' => 'NOT_REGISTERED', 'matched_by' => null, 'masked_identity' => null, 'checked' => ['emails' => 2]], $result);
     }
 
     public function test_an_unavailable_answer_is_never_folded_into_not_registered(): void
@@ -133,7 +139,7 @@ class TteStatusLogicTest extends TestCase
         $calls = [];
         $result = TteStatusLookup::run(self::candidates(), self::checker([
             'pegawai.contoh@ponorogo.go.id' => self::UNAVAILABLE,
-            'pribadi@contoh.id' => self::ok('NOT_REGISTERED'),
+            'pegawai.lain@ponorogo.go.id' => self::ok('NOT_REGISTERED'),
         ], $calls));
 
         $this->assertSame(['outcome' => 'unavailable'], $result);
@@ -144,19 +150,18 @@ class TteStatusLogicTest extends TestCase
         $calls = [];
         $result = TteStatusLookup::run(self::candidates(), self::checker([
             'pegawai.contoh@ponorogo.go.id' => self::UNAVAILABLE,
-            'pribadi@contoh.id' => self::ok('ISSUE'),
+            'pegawai.lain@ponorogo.go.id' => self::ok('ISSUE'),
         ], $calls));
 
         $this->assertSame('ISSUE', $result['status']);
     }
 
-    public function test_no_identity_at_all_is_not_registered_with_nothing_checked(): void
+    public function test_no_official_email_is_its_own_status_without_asking_bsre(): void
     {
         $calls = [];
-        $result = TteStatusLookup::run([], self::checker([], $calls));
+        $result = TteStatusLookup::run(TteIdentity::ownCandidates(null, 'pribadi@gmail.com'), self::checker([], $calls));
 
-        $this->assertSame('NOT_REGISTERED', $result['status']);
-        $this->assertSame(['emails' => 0, 'nik' => false], $result['checked']);
+        $this->assertSame(['outcome' => 'ok', 'status' => 'NO_OFFICIAL_EMAIL', 'matched_by' => null, 'masked_identity' => null, 'checked' => ['emails' => 0]], $result);
         $this->assertSame([], $calls);
     }
 }

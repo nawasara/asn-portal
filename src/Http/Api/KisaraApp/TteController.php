@@ -16,6 +16,7 @@ use Nawasara\AsnPortal\Support\KisaraAppIdentity;
 use Nawasara\AsnPortal\Support\Tte\TteHomeState;
 use Nawasara\AsnPortal\Support\Tte\TteIdentity;
 use Nawasara\AsnPortal\Support\Tte\TtePdf;
+use Nawasara\AsnPortal\Support\Tte\TteStatusLookup;
 use Nawasara\AsnPortal\Support\Tte\TteValues;
 use Nawasara\AsnPortal\Support\Tte\TteVerifyPresenter;
 
@@ -26,20 +27,25 @@ use Nawasara\AsnPortal\Support\Tte\TteVerifyPresenter;
  *        multipart/form-data: file (PDF), password? (text)
  *        or a raw body with Content-Type: application/pdf (no password)
  *        200 {data: {conclusion, description, signature_count, signatures: [...],
- *                    own_certificate_recorded: ISO-8601|null}}
+ *                    own_certificate_recorded: ISO-8601|null (always null while D-25 keeps it off)}}
  *        413 file_too_large · 422 validation_failed | not_pdf | password_required | password_invalid
  *        503 tte_unavailable
  *   POST /api/v1/kisara-app/tte/status
- *        JSON {nik?: "16 digits"}
- *        200 {data: {status, matched_by: email|nik|null, masked_identity, checked: {emails, nik},
+ *        no fields (any field: 422 validation_failed, details.field "unknown")
+ *        200 {data: {status, matched_by: email|null, masked_identity, checked: {emails},
  *                    checked_at, cert_not_after, cert_recorded_at}}
- *        422 validation_failed (nik) · 503 tte_unavailable
+ *            status NO_OFFICIAL_EMAIL: no @ponorogo.go.id address, BSrE not called
+ *        503 tte_unavailable
  *
- * Only the caller's own account is ever checked (D-22): identities come from
- * the token (Kisara Mail mailbox of the NIP, then the account email) and the
- * NIK the ASN typed. The document stays in memory; the NIK, emails and
- * password are never stored or logged. 10 calls per hour per ASN each (route
- * throttles). Full contract: README "Cek TTE".
+ * Only the caller's own account is ever checked (D-22), and only with
+ * official addresses (D-26): the Kisara Mail mailbox of the NIP, then the
+ * account email from the token, each when it ends in @ponorogo.go.id. No
+ * NIK and no private address ever goes to BSrE from the app. The document
+ * stays in memory; emails and password are never stored or logged. The
+ * ASN's own certificate dates are recorded and shown only while
+ * kisara_app.tte.record_own_certificate is on (D-25, off by default).
+ * 10 calls per hour per ASN each (route throttles). Full contract: README
+ * "Cek TTE".
  */
 class TteController extends Controller
 {
@@ -89,7 +95,9 @@ class TteController extends Controller
             };
         }
 
-        $recorded = KisaraAppIdentity::isReviewer($claims) ? null : $this->recordOwnCertificate($sub, $claims, $outcome['body']);
+        $recorded = KisaraAppIdentity::isReviewer($claims) || ! self::recordsOwnCertificate()
+            ? null
+            : $this->recordOwnCertificate($sub, $claims, $outcome['body']);
 
         return response()->json(
             ['data' => $outcome['result'] + ['own_certificate_recorded' => TteValues::iso($recorded)]],
@@ -107,33 +115,34 @@ class TteController extends Controller
         }
         $sub = (string) ($claims['sub'] ?? '');
 
-        $unknown = array_diff(array_keys($request->json()->all()), ['nik']);
-        $nik = $request->json('nik');
-        if ($unknown !== [] || ($nik !== null && ! TteIdentity::validNik($nik))) {
-            Log::info('kisara_app.tte.status rejected', ['field' => $unknown !== [] ? 'unknown' : 'nik', 'sub' => $sub]);
+        // D-26: the request carries nothing; a NIK (or anything else) is refused.
+        if (array_keys($request->json()->all() + $request->request->all()) !== []) {
+            Log::info('kisara_app.tte.status rejected', ['field' => 'unknown', 'sub' => $sub]);
 
-            return response()->json(['error' => [
-                'code' => 'validation_failed',
-                'message' => $unknown !== [] ? 'Permintaan tidak valid.' : 'NIK harus 16 angka.',
-                'details' => ['field' => $unknown !== [] ? 'unknown' : 'nik'],
-            ]], 422);
+            return $this->error(422, 'validation_failed', 'Permintaan tidak valid.', ['field' => 'unknown']);
         }
+
+        $noOfficialEmail = ['status' => TteStatusLookup::NO_OFFICIAL_EMAIL, 'matched_by' => null, 'masked_identity' => null, 'checked' => ['emails' => 0]];
 
         // The store reviewer is not a Pemkab employee: nothing to look up (D-15).
         if (KisaraAppIdentity::isReviewer($claims)) {
-            return $this->statusResponse(['status' => 'NOT_REGISTERED', 'matched_by' => null, 'masked_identity' => null, 'checked' => ['emails' => 0, 'nik' => false]], null, null);
+            return $this->statusResponse($noOfficialEmail, null, null);
         }
 
-        $candidates = TteIdentity::ownCandidates($this->mailbox($nip), is_string($claims['email'] ?? null) ? $claims['email'] : null, $nik);
+        $candidates = TteIdentity::ownCandidates($this->mailbox($nip), is_string($claims['email'] ?? null) ? $claims['email'] : null);
         $result = $this->checker->ownStatus($candidates, TteUsage::SOURCE_APP);
 
         if ($result['outcome'] !== 'ok') {
             return $this->error(503, 'tte_unavailable', self::UNAVAILABLE_MESSAGE);
         }
 
+        // NO_OFFICIAL_EMAIL is not an answer from BSrE: nothing to remember.
+        $checkedAt = $result['status'] === TteStatusLookup::NO_OFFICIAL_EMAIL ? null : now()->toImmutable();
         $state = null;
         try {
-            $this->states->recordStatus($sub, $result['status'], $result['matched_by']);
+            if ($checkedAt !== null) {
+                $this->states->recordStatus($sub, $result['status'], $result['matched_by']);
+            }
             $state = $this->states->forSub($sub);
         } catch (\Throwable $e) {
             Log::warning('kisara_app.tte.status state not saved', ['error' => $e::class, 'sub' => $sub]);
@@ -141,7 +150,7 @@ class TteController extends Controller
 
         Log::info('kisara_app.tte.status answered', ['status' => $result['status'], 'matched_by' => $result['matched_by'], 'sub' => $sub]);
 
-        return $this->statusResponse($result, $state, now()->toImmutable());
+        return $this->statusResponse($result, $state, $checkedAt);
     }
 
     /** @return array{bytes: string, password: ?string}|array{error: JsonResponse} */
@@ -217,7 +226,7 @@ class TteController extends Controller
 
     private function statusResponse(array $result, ?array $state, ?\DateTimeImmutable $checkedAt): JsonResponse
     {
-        $block = TteHomeState::block($state, $checkedAt ?? new \DateTimeImmutable);
+        $block = TteHomeState::block($state, $checkedAt ?? new \DateTimeImmutable, self::recordsOwnCertificate());
 
         return response()->json(['data' => [
             'status' => $result['status'],
@@ -228,6 +237,12 @@ class TteController extends Controller
             'cert_not_after' => $block['cert_not_after'] ?? null,
             'cert_recorded_at' => $block['cert_recorded_at'] ?? null,
         ]], 200, ['Cache-Control' => 'private, no-store']);
+    }
+
+    /** D-25: own certificate dates are recorded and shown only when switched on. */
+    private static function recordsOwnCertificate(): bool
+    {
+        return (bool) config('nawasara-asn-portal.kisara_app.tte.record_own_certificate', false);
     }
 
     private function tooLarge(int $maxBytes): JsonResponse

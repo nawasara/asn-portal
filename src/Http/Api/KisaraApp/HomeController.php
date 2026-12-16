@@ -41,7 +41,7 @@ class HomeController extends Controller
     private function tte(TteStateStore $states, string $sub): ?array
     {
         try {
-            return TteHomeState::block($states->forSub($sub), now()->toImmutable());
+            return TteHomeState::block($states->forSub($sub), now()->toImmutable(), (bool) config('nawasara-asn-portal.kisara_app.tte.record_own_certificate', false));
         } catch (\Throwable $e) {
             Log::warning('kisara_app.home source failed, item skipped', ['source' => 'tte', 'error' => $e::class]);
 

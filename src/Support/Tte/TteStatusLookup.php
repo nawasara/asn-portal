@@ -16,21 +16,26 @@ final class TteStatusLookup
     public const NOT_REGISTERED = 'NOT_REGISTERED';
 
     /**
+     * Not a BSrE status: the ASN has no official address to ask with (D-26),
+     * so BSrE was not called.
+     */
+    public const NO_OFFICIAL_EMAIL = 'NO_OFFICIAL_EMAIL';
+
+    /**
      * @param  list<array{kind: string, value: string}>  $candidates  TteIdentity::ownCandidates()
      * @param  callable(string, string): array  $check  EsignClient::checkStatus()
-     * @return array{outcome: 'unavailable'}|array{outcome: 'ok', status: string, matched_by: ?string, masked_identity: ?string, checked: array{emails: int, nik: bool}}
+     * @return array{outcome: 'unavailable'}|array{outcome: 'ok', status: string, matched_by: ?string, masked_identity: ?string, checked: array{emails: int}}
      */
     public static function run(array $candidates, callable $check): array
     {
-        $checked = ['emails' => 0, 'nik' => false];
+        $checked = ['emails' => 0];
+        if ($candidates === []) {
+            return ['outcome' => 'ok', 'status' => self::NO_OFFICIAL_EMAIL, 'matched_by' => null, 'masked_identity' => null, 'checked' => $checked];
+        }
         $missing = false;
 
         foreach ($candidates as $candidate) {
-            if ($candidate['kind'] === TteIdentity::NIK) {
-                $checked['nik'] = true;
-            } else {
-                $checked['emails']++;
-            }
+            $checked['emails']++;
 
             $answer = $check($candidate['kind'], $candidate['value']);
             if (($answer['outcome'] ?? null) !== 'ok') {

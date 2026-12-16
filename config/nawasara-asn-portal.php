@@ -57,6 +57,10 @@ return [
             'max_upload_mb' => (int) env('KISARA_APP_TTE_MAX_UPLOAD_MB', 10),
             'verify_per_hour' => (int) env('KISARA_APP_TTE_VERIFY_PER_HOUR', 10),
             'status_per_hour' => (int) env('KISARA_APP_TTE_STATUS_PER_HOUR', 10),
+            // D-25: record the ASN's own certificate end date from documents
+            // they signed and warn before it ends. Off: never recorded, never
+            // shown; the home warning comes from the account status only.
+            'record_own_certificate' => (bool) env('KISARA_APP_TTE_RECORD_OWN_CERT', false),
         ],
         // Push devices not seen (no app open) for this many days are deleted
         // by the daily prune. Never below 31: the app's offline idle is 30.
