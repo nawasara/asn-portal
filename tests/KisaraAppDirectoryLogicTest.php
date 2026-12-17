@@ -274,6 +274,21 @@ class KisaraAppDirectoryLogicTest extends TestCase
         $this->assertNull(MailboxDirectory::pickPersonal([], $existing));
     }
 
+    public function test_all_personal_mailboxes_for_tte_leave_out_shared_and_missing_ones(): void
+    {
+        $linked = [
+            'umum@ponorogo.go.id' => ['Rina', 'Budi'],
+            'rina@ponorogo.go.id' => ['Rina'],
+            'Arsip@ponorogo.go.id' => ['Rina'],
+            'hilang@ponorogo.go.id' => ['Rina'],
+        ];
+        $existing = ['umum@ponorogo.go.id', 'RINA@ponorogo.go.id', 'arsip@ponorogo.go.id'];
+
+        $this->assertSame(['arsip@ponorogo.go.id', 'rina@ponorogo.go.id'], MailboxDirectory::allPersonal($linked, $existing));
+        $this->assertSame([], MailboxDirectory::allPersonal(['umum@ponorogo.go.id' => ['Rina', 'Budi']], $existing));
+        $this->assertSame('arsip@ponorogo.go.id', MailboxDirectory::pickPersonal($linked, $existing), 'directory keeps the first one');
+    }
+
     // --- logging (NFR-S14) ---------------------------------------------------
 
     public function test_log_context_never_carries_the_term(): void

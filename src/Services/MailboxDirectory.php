@@ -92,13 +92,26 @@ class MailboxDirectory
      */
     public function personalAddress(string $nip): ?string
     {
+        return $this->personalAddresses($nip)[0] ?? null;
+    }
+
+    /**
+     * Every `personal` mailbox of the NIP that still exists on the mail
+     * server, alphabetical. For Cek TTE (FR-37): an ASN may hold several
+     * (his own plus service mailboxes linked to him alone), and BSrE may know
+     * him under any of them. Empty without nawasara/whm.
+     *
+     * @return list<string>
+     */
+    public function personalAddresses(string $nip): array
+    {
         if (! class_exists(\Nawasara\Whm\Models\WhmEmailAccount::class)) {
-            return null;
+            return [];
         }
 
         $linked = $this->linkedMailboxes($nip);
         if ($linked === []) {
-            return null;
+            return [];
         }
 
         $existing = \Nawasara\Whm\Models\WhmEmailAccount::query()
@@ -106,7 +119,7 @@ class MailboxDirectory
             ->pluck('email')
             ->all();
 
-        return self::pickPersonal($linked, $existing);
+        return self::allPersonal($linked, $existing);
     }
 
     /**
@@ -118,6 +131,19 @@ class MailboxDirectory
      */
     public static function pickPersonal(array $linked, array $existing): ?string
     {
+        return self::allPersonal($linked, $existing)[0] ?? null;
+    }
+
+    /**
+     * Addresses linked to exactly one holder and present among the existing
+     * mail accounts, lowercased and alphabetical.
+     *
+     * @param  array<string, list<string>>  $linked  address => holder names
+     * @param  list<string>  $existing  addresses of existing mail accounts
+     * @return list<string>
+     */
+    public static function allPersonal(array $linked, array $existing): array
+    {
         $existing = array_flip(array_map('strtolower', $existing));
         $personal = [];
         foreach ($linked as $address => $holders) {
@@ -126,9 +152,10 @@ class MailboxDirectory
                 $personal[] = $address;
             }
         }
+        $personal = array_values(array_unique($personal));
         sort($personal);
 
-        return $personal[0] ?? null;
+        return $personal;
     }
 
     /**
