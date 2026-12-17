@@ -43,10 +43,11 @@ use Nawasara\AsnPortal\Support\Tte\TteVerifyPresenter;
  *        503 tte_unavailable
  *
  * Only the caller's own account is ever checked (D-22), and only with
- * official addresses (D-26): the Kisara Mail mailbox of the NIP, then the
- * account email from the token (only when email_verified is true), each
- * when it ends in @ponorogo.go.id. A failed mailbox lookup never ends as
- * NOT_REGISTERED or NO_OFFICIAL_EMAIL (503 instead). No
+ * official addresses (D-26): the personal Kisara Mail mailboxes of the NIP
+ * (the one named after the ASN first), then the account email from the
+ * token (only when email_verified is true), each when it ends in
+ * @ponorogo.go.id; BSrE is asked at most three times. A failed mailbox
+ * lookup never ends as NOT_REGISTERED or NO_OFFICIAL_EMAIL (503 instead). No
  * NIK and no private address ever goes to BSrE from the app. The document
  * stays in memory; emails and password are never stored or logged. The
  * ASN's own certificate dates are recorded and shown only while
@@ -156,8 +157,9 @@ class TteController extends Controller
             return $this->statusResponse($noOfficialEmail, null, null);
         }
 
-        $mailbox = $this->mailbox($nip);
-        $candidates = TteIdentity::ownCandidates($mailbox['email'], TteIdentity::verifiedClaimEmail($claims));
+        $mailbox = $this->mailboxes($nip);
+        $name = is_string($claims['name'] ?? null) ? $claims['name'] : null;
+        $candidates = TteIdentity::ownCandidates($mailbox['emails'], TteIdentity::verifiedClaimEmail($claims), $name);
         $result = $this->checker->ownStatus($candidates, TteUsage::SOURCE_APP);
 
         if ($result['outcome'] !== 'ok' || TteStatusLookup::incomplete($result, $mailbox['failed'])) {
@@ -313,23 +315,24 @@ class TteController extends Controller
     }
 
     /**
-     * The ASN's Kisara Mail address. `failed` marks a lookup error, so a
-     * missing address from a broken source is never read as "has none".
+     * The ASN's personal Kisara Mail addresses. `failed` marks a lookup
+     * error, so a missing address from a broken source is never read as
+     * "has none".
      *
-     * @return array{email: ?string, failed: bool}
+     * @return array{emails: list<string>, failed: bool}
      */
-    private function mailbox(string $nip): array
+    private function mailboxes(string $nip): array
     {
         if ($nip === KisaraAppIdentity::REVIEWER_NIP) {
-            return ['email' => null, 'failed' => false];
+            return ['emails' => [], 'failed' => false];
         }
 
         try {
-            return ['email' => $this->mailboxes->personalAddress($nip), 'failed' => false];
+            return ['emails' => $this->mailboxes->personalAddresses($nip), 'failed' => false];
         } catch (\Throwable $e) {
             Log::warning('kisara_app.tte mailbox lookup failed', ['error' => $e::class]);
 
-            return ['email' => null, 'failed' => true];
+            return ['emails' => [], 'failed' => true];
         }
     }
 

@@ -86,26 +86,90 @@ final class TteIdentity
         return ($claims['email_verified'] ?? null) === true && is_string($email) ? $email : null;
     }
 
+    /** BSrE is asked at most this many times per own-status request. */
+    public const MAX_OWN_CANDIDATES = 3;
+
+    /** Titles written without a dot, which would otherwise pass as name tokens. */
+    private const TITLES = ['dr', 'drs', 'dra', 'drg', 'ir', 'hj', 'prof'];
+
     /**
-     * Own-account order (FR-37, D-26): the Kisara Mail mailbox, then the
-     * account email, each only when it is an official address. Invalid,
-     * private and repeated values are dropped.
+     * Own-account order (FR-37, D-26): the ASN's personal Kisara Mail
+     * mailboxes, those whose local part carries a word of the ASN's name
+     * first and the rest alphabetically, then the account email; official
+     * addresses only, invalid and repeated values dropped, at most
+     * MAX_OWN_CANDIDATES (with three mailboxes the account email is not asked). An ASN may hold service mailboxes linked to him
+     * alone, so the first mailbox alphabetically is not always the one BSrE
+     * knows.
      *
+     * @param  list<string>  $mailboxes  MailboxDirectory::personalAddresses()
      * @return list<array{kind: string, value: string}>
      */
-    public static function ownCandidates(?string $mailbox, ?string $accountEmail): array
+    public static function ownCandidates(array $mailboxes, ?string $accountEmail, ?string $name = null): array
     {
+        $official = [];
+        foreach ($mailboxes as $email) {
+            if (self::isOfficialEmail($email)) {
+                $official[] = self::normalizeEmail($email);
+            }
+        }
+        $official = array_values(array_unique($official));
+        sort($official);
+
+        $tokens = self::nameTokens($name);
+        $named = array_values(array_filter($official, fn (string $email) => self::carriesName($email, $tokens)));
+        $ordered = array_merge($named, array_values(array_diff($official, $named)));
+
+        if (self::isOfficialEmail($accountEmail)) {
+            $ordered[] = self::normalizeEmail($accountEmail);
+        }
+
         $candidates = [];
-        foreach ([$mailbox, $accountEmail] as $email) {
-            if (! self::isOfficialEmail($email)) {
+        foreach (array_values(array_unique($ordered)) as $email) {
+            $candidates[] = ['kind' => self::EMAIL, 'value' => $email];
+        }
+
+        return array_slice($candidates, 0, self::MAX_OWN_CANDIDATES);
+    }
+
+    /**
+     * Words of a person's name usable to recognise their mailbox: lowercase
+     * ASCII letters only (others are dropped), at least three of them; titles dropped (anything after the
+     * first comma, words written with a dot such as "Dr." or "H.", and the
+     * common undotted ones).
+     *
+     * @return list<string>
+     */
+    public static function nameTokens(?string $name): array
+    {
+        if ($name === null) {
+            return [];
+        }
+        $name = mb_strtolower(explode(',', $name, 2)[0]);
+
+        $tokens = [];
+        foreach (preg_split('/\s+/', trim($name)) ?: [] as $word) {
+            if (str_contains($word, '.')) {
                 continue;
             }
-            $email = self::normalizeEmail($email);
-            if (! in_array($email, array_column($candidates, 'value'), true)) {
-                $candidates[] = ['kind' => self::EMAIL, 'value' => $email];
+            $word = preg_replace('/[^a-z]/', '', $word) ?? '';
+            if (strlen($word) >= 3 && ! in_array($word, self::TITLES, true) && ! in_array($word, $tokens, true)) {
+                $tokens[] = $word;
             }
         }
 
-        return $candidates;
+        return $tokens;
+    }
+
+    /** @param  list<string>  $tokens  nameTokens() */
+    private static function carriesName(string $email, array $tokens): bool
+    {
+        $local = substr($email, 0, (int) strrpos($email, '@'));
+        foreach ($tokens as $token) {
+            if (str_contains($local, $token)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
